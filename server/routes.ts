@@ -1,7 +1,7 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import { getCurrentUserId, sanitizeUser } from "./auth";
+import { getCurrentUserId, sanitizeUser, authenticateUser } from "./auth";
 import { calculateSoulScore, getNextRedistributionDate, getDaysUntilRedistribution, getCosmicCalendarInfo } from "./cosmic";
 import { analyzeSoulAlignment, predictHappiness } from "./ai";
 import { z } from "zod";
@@ -10,23 +10,100 @@ import { validateProposalPattern, describeProposal, getExampleProposals, proposa
 
 export async function registerRoutes(app: Express): Promise<Server> {
   
+  // Authentication endpoints - MUST be first before protected routes
+  app.post("/api/auth/register", async (req, res) => {
+    try {
+      const { username, password } = req.body;
+      
+      if (!username || !password) {
+        return res.status(400).json({ error: "Username and password are required" });
+      }
+      
+      // Check if username exists
+      const existing = await storage.getUserByUsername(username);
+      if (existing) {
+        return res.status(400).json({ error: "Username already taken" });
+      }
+      
+      // Create new user with default values
+      const user = await storage.createUser({ 
+        username, 
+        password,
+        soulScore: 29,
+        balance: 0,
+        spiritualContribution: 0,
+        happinessScore: 50
+      });
+      
+      // Set session
+      req.session.userId = user.id;
+      
+      res.json(sanitizeUser(user));
+    } catch (error) {
+      console.error("Registration error:", error);
+      res.status(500).json({ error: "Registration failed" });
+    }
+  });
+
+  app.post("/api/auth/login", async (req, res) => {
+    try {
+      const { username, password } = req.body;
+      
+      if (!username || !password) {
+        return res.status(400).json({ error: "Username and password are required" });
+      }
+      
+      const user = await authenticateUser(username, password);
+      
+      if (!user) {
+        return res.status(401).json({ error: "Invalid credentials" });
+      }
+      
+      // Set session
+      req.session.userId = user.id;
+      
+      res.json(sanitizeUser(user));
+    } catch (error) {
+      console.error("Login error:", error);
+      res.status(500).json({ error: "Login failed" });
+    }
+  });
+
+  app.post("/api/auth/logout", (req, res) => {
+    req.session.destroy((err) => {
+      if (err) {
+        console.error("Logout error:", err);
+        return res.status(500).json({ error: "Logout failed" });
+      }
+      res.json({ success: true });
+    });
+  });
+
   // User endpoints
   app.get("/api/user/me", async (req, res) => {
     try {
-      const userId = await getCurrentUserId();
+      const userId = await getCurrentUserId(req);
+      if (!userId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
+      
       const user = await storage.getUser(userId);
       if (!user) {
         return res.status(404).json({ error: "User not found" });
       }
       res.json(sanitizeUser(user));
     } catch (error) {
-      res.status(500).json({ error: "Failed to fetch user" });
+      res.status(401).json({ error: "Not authenticated" });
     }
   });
 
   app.get("/api/user/stats", async (req, res) => {
     try {
-      const userId = await getCurrentUserId();
+      const userId = await getCurrentUserId(req);
+      if (!userId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
+      
       const user = await storage.getUser(userId);
       const contributions = await storage.getUserContributions(userId);
       const allUsers = await storage.getAllUsers();
@@ -48,7 +125,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/user/withdraw", async (req, res) => {
     try {
       const { amount } = req.body;
-      const userId = await getCurrentUserId();
+      const userId = await getCurrentUserId(req);
+      if (!userId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
+      
       const user = await storage.getUser(userId);
       
       if (!user || amount > user.balance) {
@@ -66,7 +147,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/withdrawals/initiate", async (req, res) => {
     try {
       const { amount, recipientAddress, network } = req.body;
-      const userId = await getCurrentUserId();
+      const userId = await getCurrentUserId(req);
+      if (!userId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
+      
       const user = await storage.getUser(userId);
       
       if (!user || amount > user.balance) {
@@ -104,7 +189,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/withdrawals/history", async (req, res) => {
     try {
-      const userId = await getCurrentUserId();
+      const userId = await getCurrentUserId(req);
+      if (!userId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
+      
       const history = await storage.getWithdrawalHistory(userId);
       res.json(history);
     } catch (error) {
@@ -115,7 +204,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Contribution endpoints
   app.post("/api/contributions", async (req, res) => {
     try {
-      const userId = await getCurrentUserId();
+      const userId = await getCurrentUserId(req);
+      if (!userId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
       const data = insertContributionSchema.omit({ userId: true }).parse(req.body);
       
       const contribution = await storage.createContribution({
@@ -138,7 +230,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/contributions", async (req, res) => {
     try {
-      const userId = await getCurrentUserId();
+      const userId = await getCurrentUserId(req);
+      if (!userId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
       const contributions = await storage.getUserContributions(userId);
       res.json(contributions);
     } catch (error) {
@@ -148,7 +243,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/contributions/ai-analysis", async (req, res) => {
     try {
-      const userId = await getCurrentUserId();
+      const userId = await getCurrentUserId(req);
+      if (!userId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
       const user = await storage.getUser(userId);
       const contributions = await storage.getUserContributions(userId);
       
@@ -189,7 +287,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/pool/contribute", async (req, res) => {
     try {
       const { amount } = req.body;
-      const userId = await getCurrentUserId();
+      const userId = await getCurrentUserId(req);
+      if (!userId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
       
       if (!amount || amount <= 0) {
         return res.status(400).json({ error: "Invalid amount" });
@@ -347,7 +448,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/dao/proposals", async (req, res) => {
     try {
-      const userId = await getCurrentUserId();
+      const userId = await getCurrentUserId(req);
+      if (!userId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
       const { title, description, proposalType, targetValue, triggerCondition, votingEndsAt, pattern } = req.body;
       
       // Validate proposal pattern if provided
@@ -400,7 +504,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/dao/voting-power", async (req, res) => {
     try {
-      const userId = await getCurrentUserId();
+      const userId = await getCurrentUserId(req);
+      if (!userId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
       const user = await storage.getUser(userId);
       const allUsers = await storage.getAllUsers();
       const totalSoulScore = allUsers.reduce((sum, u) => sum + u.soulScore, 0);
@@ -417,7 +524,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/dao/vote", async (req, res) => {
     try {
       const { proposalId, support } = req.body;
-      const userId = await getCurrentUserId();
+      const userId = await getCurrentUserId(req);
+      if (!userId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
       
       const existingVote = await storage.getUserVote(proposalId, userId);
       if (existingVote) {
@@ -445,7 +555,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Activity feed
   app.get("/api/activity/recent", async (req, res) => {
     try {
-      const userId = await getCurrentUserId();
+      const userId = await getCurrentUserId(req);
+      if (!userId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
       const contributions = await storage.getUserContributions(userId);
       
       const activity = contributions.slice(0, 5).map(c => ({
@@ -463,7 +576,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Happiness prediction
   app.get("/api/happiness/predict", async (req, res) => {
     try {
-      const userId = await getCurrentUserId();
+      const userId = await getCurrentUserId(req);
+      if (!userId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
       const user = await storage.getUser(userId);
       const contributions = await storage.getUserContributions(userId);
       
@@ -488,7 +604,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // ZK Proof endpoints
   app.post("/api/zk/generate-proof", async (req, res) => {
     try {
-      const userId = await getCurrentUserId();
+      const userId = await getCurrentUserId(req);
+      if (!userId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
       const user = await storage.getUser(userId);
       
       if (!user) {
@@ -559,7 +678,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/zk/proofs", async (req, res) => {
     try {
-      const userId = await getCurrentUserId();
+      const userId = await getCurrentUserId(req);
+      if (!userId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
       const proofs = await storage.getUserZKProofs(userId);
       res.json(proofs);
     } catch (error) {
@@ -589,7 +711,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/blockchain/export", async (req, res) => {
     try {
-      const userId = await getCurrentUserId();
+      const userId = await getCurrentUserId(req);
+      if (!userId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
       const { network } = req.body;
 
       if (!network) {
@@ -607,7 +732,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/blockchain/exports", async (req, res) => {
     try {
-      const userId = await getCurrentUserId();
+      const userId = await getCurrentUserId(req);
+      if (!userId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
       const exports = await storage.getUserBlockchainExports(userId, 20);
       
       const exportsMetadata = exports.map(exp => ({
@@ -646,7 +774,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/ipfs/prepare", async (req, res) => {
     try {
       const { entityType, entityId } = req.body;
-      await getCurrentUserId();
+      const userId = await getCurrentUserId(req);
+      if (!userId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
 
       const existing = await storage.getIPFSArtifactByEntity(entityType, entityId);
       if (existing) {

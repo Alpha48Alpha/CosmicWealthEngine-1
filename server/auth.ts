@@ -1,3 +1,4 @@
+import bcrypt from "bcrypt";
 import type { User } from "@shared/schema";
 import { storage } from "./storage";
 
@@ -7,17 +8,18 @@ export function sanitizeUser(user: User): Omit<User, 'password'> {
   return sanitized;
 }
 
-// Get current user (for now, defaults to CosmicPioneer)
-let cachedUserId: string | null = null;
+// Session-based authentication
+export async function authenticateUser(username: string, password: string): Promise<User | null> {
+  const user = await storage.getUserByUsername(username);
+  if (!user) return null;
+  
+  const isValid = await bcrypt.compare(password, user.password);
+  if (!isValid) return null;
+  
+  return user;
+}
 
-export async function getCurrentUserId(): Promise<string> {
-  if (cachedUserId) return cachedUserId;
-
-  const user = await storage.getUserByUsername("CosmicPioneer");
-  if (!user) {
-    throw new Error("Default user not found - run seed script");
-  }
-
-  cachedUserId = user.id;
-  return user.id;
+// Get current user from session
+export async function getCurrentUserId(req: any): Promise<string | null> {
+  return req.session?.userId || null;
 }

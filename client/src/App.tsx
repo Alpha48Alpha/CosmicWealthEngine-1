@@ -1,6 +1,6 @@
 import { Switch, Route } from "wouter";
 import { queryClient } from "./lib/queryClient";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { WagmiProvider } from "wagmi";
 import { config } from "@/lib/wagmi-config";
 import { Toaster } from "@/components/ui/toaster";
@@ -8,6 +8,8 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/app-sidebar";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { ProtectedRoute } from "@/components/protected-route";
+import Login from "@/pages/login";
 import Dashboard from "@/pages/dashboard";
 import SoulOracle from "@/pages/soul-oracle";
 import Redistribution from "@/pages/redistribution";
@@ -20,48 +22,108 @@ import WithdrawalHistory from "@/pages/withdrawal-history";
 import NotFound from "@/pages/not-found";
 
 function Router() {
+  const { data: user } = useQuery({
+    queryKey: ["/api/user/me"],
+    retry: false,
+  });
+
   return (
     <Switch>
-      <Route path="/" component={Dashboard} />
-      <Route path="/soul-oracle" component={SoulOracle} />
-      <Route path="/redistribution" component={Redistribution} />
-      <Route path="/dao" component={DAO} />
-      <Route path="/zk-simulation" component={ZKSimulation} />
-      <Route path="/blockchain-export" component={BlockchainExport} />
-      <Route path="/ipfs-metadata" component={IPFSMetadata} />
-      <Route path="/withdrawal-history" component={WithdrawalHistory} />
-      <Route path="/profile" component={Profile} />
+      <Route path="/login" component={Login} />
+      {/* Home route - show dashboard if authenticated, login if not */}
+      <Route path="/">
+        {user ? <Dashboard /> : <Login />}
+      </Route>
+      {/* Protected routes */}
+      <Route path="/soul-oracle">
+        <ProtectedRoute><SoulOracle /></ProtectedRoute>
+      </Route>
+      <Route path="/redistribution">
+        <ProtectedRoute><Redistribution /></ProtectedRoute>
+      </Route>
+      <Route path="/dao">
+        <ProtectedRoute><DAO /></ProtectedRoute>
+      </Route>
+      <Route path="/zk-simulation">
+        <ProtectedRoute><ZKSimulation /></ProtectedRoute>
+      </Route>
+      <Route path="/blockchain-export">
+        <ProtectedRoute><BlockchainExport /></ProtectedRoute>
+      </Route>
+      <Route path="/ipfs-metadata">
+        <ProtectedRoute><IPFSMetadata /></ProtectedRoute>
+      </Route>
+      <Route path="/withdrawal-history">
+        <ProtectedRoute><WithdrawalHistory /></ProtectedRoute>
+      </Route>
+      <Route path="/profile">
+        <ProtectedRoute><Profile /></ProtectedRoute>
+      </Route>
       <Route component={NotFound} />
     </Switch>
   );
 }
 
-function App() {
+function AppContent() {
+  const { data: user } = useQuery({
+    queryKey: ["/api/user/me"],
+    retry: false,
+  });
+
   const style = {
     "--sidebar-width": "16rem",
     "--sidebar-width-icon": "3rem",
   };
 
+  // Show login page if not authenticated
+  const isLoginPage = window.location.pathname === "/login";
+  
+  if (!user && !isLoginPage) {
+    return (
+      <>
+        <Login />
+        <Toaster />
+      </>
+    );
+  }
+
+  if (isLoginPage && user) {
+    // Redirect to dashboard if already logged in
+    window.location.href = "/";
+    return null;
+  }
+
+  // Show full app with sidebar only when authenticated
+  return (
+    <TooltipProvider>
+      {user ? (
+        <SidebarProvider style={style as React.CSSProperties}>
+          <div className="flex h-screen w-full">
+            <AppSidebar />
+            <div className="flex flex-col flex-1 overflow-hidden">
+              <header className="flex items-center justify-between px-6 py-3 border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+                <SidebarTrigger data-testid="button-sidebar-toggle" />
+                <ThemeToggle />
+              </header>
+              <main className="flex-1 overflow-y-auto bg-background">
+                <Router />
+              </main>
+            </div>
+          </div>
+        </SidebarProvider>
+      ) : (
+        <Router />
+      )}
+      <Toaster />
+    </TooltipProvider>
+  );
+}
+
+function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <WagmiProvider config={config}>
-        <TooltipProvider>
-          <SidebarProvider style={style as React.CSSProperties}>
-            <div className="flex h-screen w-full">
-              <AppSidebar />
-              <div className="flex flex-col flex-1 overflow-hidden">
-                <header className="flex items-center justify-between px-6 py-3 border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
-                  <SidebarTrigger data-testid="button-sidebar-toggle" />
-                  <ThemeToggle />
-                </header>
-                <main className="flex-1 overflow-y-auto bg-background">
-                  <Router />
-                </main>
-              </div>
-            </div>
-          </SidebarProvider>
-          <Toaster />
-        </TooltipProvider>
+        <AppContent />
       </WagmiProvider>
     </QueryClientProvider>
   );

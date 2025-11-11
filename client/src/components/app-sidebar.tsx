@@ -1,5 +1,6 @@
-import { Home, Sparkles, RefreshCw, Users, User, Shield, Package, Database, History } from "lucide-react";
+import { Home, Sparkles, RefreshCw, Users, User, Shield, Package, Database, History, LogOut } from "lucide-react";
 import { Link, useLocation } from "wouter";
+import { apiRequest, queryClient } from "@/lib/queryClient";
 import {
   Sidebar,
   SidebarContent,
@@ -91,6 +92,29 @@ export function AppSidebar() {
                   </SidebarMenuButton>
                 </SidebarMenuItem>
               ))}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+        <SidebarGroup>
+          <SidebarGroupContent>
+            <SidebarMenu>
+              <SidebarMenuItem>
+                <SidebarMenuButton 
+                  onClick={async () => {
+                    try {
+                      await apiRequest("POST", "/api/auth/logout", {});
+                      queryClient.clear();
+                      window.location.href = "/login";
+                    } catch (error) {
+                      console.error("Logout failed:", error);
+                    }
+                  }}
+                  data-testid="button-logout"
+                >
+                  <LogOut className="w-4 h-4" />
+                  <span>Logout</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
