@@ -435,6 +435,98 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // ZK Proof endpoints
+  app.post("/api/zk/generate-proof", async (req, res) => {
+    try {
+      const userId = await getCurrentUserId();
+      const user = await storage.getUser(userId);
+      
+      if (!user) {
+        return res.status(404).json({ error: "User not found" });
+      }
+      
+      const { proofType, criteria } = req.body;
+      
+      if (!proofType || !criteria) {
+        return res.status(400).json({ error: "Missing proofType or criteria" });
+      }
+      
+      // Import ZK proof module dynamically to avoid circular dependencies
+      const { generateProof } = await import("./zk-proof");
+      
+      // Generate proof with user's soul score
+      const proofResult = generateProof({
+        type: proofType,
+        criteria,
+        soulScore: user.soulScore,
+      });
+      
+      // Store proof in database
+      await storage.createZKProof({
+        userId,
+        proofType,
+        commitment: proofResult.commitment,
+        criteria: criteria as any,
+      });
+      
+      res.json({
+        commitment: proofResult.commitment,
+        nonce: proofResult.nonce,
+        valid: proofResult.valid,
+        message: proofResult.message,
+        soulScore: user.soulScore, // For transparency in simulation
+      });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to generate proof" });
+    }
+  });
+
+  app.post("/api/zk/verify-proof", async (req, res) => {
+    try {
+      const { commitment, criteria, revealedScore, nonce, proofType } = req.body;
+      
+      if (!commitment || !criteria || revealedScore === undefined || !nonce || !proofType) {
+        return res.status(400).json({ error: "Missing required fields" });
+      }
+      
+      // Import ZK proof module
+      const { verifyProof } = await import("./zk-proof");
+      
+      // Verify the proof
+      const result = verifyProof(
+        commitment,
+        criteria,
+        Number(revealedScore),
+        nonce,
+        proofType
+      );
+      
+      res.json(result);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to verify proof" });
+    }
+  });
+
+  app.get("/api/zk/proofs", async (req, res) => {
+    try {
+      const userId = await getCurrentUserId();
+      const proofs = await storage.getUserZKProofs(userId);
+      res.json(proofs);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch proofs" });
+    }
+  });
+
+  app.get("/api/zk/criteria", async (req, res) => {
+    try {
+      const { getSupportedProofTypes } = await import("./zk-proof");
+      const criteria = getSupportedProofTypes();
+      res.json(criteria);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch criteria" });
+    }
+  });
+
   const httpServer = createServer(app);
   return httpServer;
 }

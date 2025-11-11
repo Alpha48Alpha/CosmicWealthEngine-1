@@ -1,4 +1,4 @@
-import { Home, Sparkles, RefreshCw, Users, User } from "lucide-react";
+import { Home, Sparkles, RefreshCw, Users, User, Shield } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import {
   Sidebar,
@@ -32,6 +32,11 @@ const menuItems = [
     title: "DAO Governance",
     url: "/dao",
     icon: Users,
+  },
+  {
+    title: "ZK Simulation",
+    url: "/zk-simulation",
+    icon: Shield,
   },
   {
     title: "Profile",

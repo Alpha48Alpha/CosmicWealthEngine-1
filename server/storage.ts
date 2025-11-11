@@ -21,6 +21,8 @@ import {
   type InsertBlockchainExport,
   type IPFSArtifact,
   type InsertIPFSArtifact,
+  type ZKProof,
+  type InsertZKProof,
   users,
   contributions,
   redistributions,
@@ -33,6 +35,7 @@ import {
   zkCommitments,
   blockchainExports,
   ipfsArtifacts,
+  zkProofs,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc, and, sql } from "drizzle-orm";
@@ -90,6 +93,12 @@ export interface IStorage {
   getZKCommitment(id: string): Promise<ZKCommitment | undefined>;
   updateZKVerification(id: string, challengeHash: string, responseHash: string, verified: boolean): Promise<void>;
   getUserZKCommitments(userId: string): Promise<ZKCommitment[]>;
+
+  // ZK Proof operations (for soul score verification)
+  createZKProof(data: InsertZKProof): Promise<ZKProof>;
+  getUserZKProofs(userId: string): Promise<ZKProof[]>;
+  getZKProof(id: string): Promise<ZKProof | undefined>;
+  getAllZKProofs(): Promise<ZKProof[]>;
 
   // Blockchain Export operations
   createBlockchainExport(exportData: InsertBlockchainExport): Promise<BlockchainExport>;
@@ -373,6 +382,35 @@ export class DatabaseStorage implements IStorage {
       .from(zkCommitments)
       .where(eq(zkCommitments.userId, userId))
       .orderBy(desc(zkCommitments.createdAt));
+  }
+
+  // ZK Proof operations (for soul score verification)
+  async createZKProof(data: InsertZKProof): Promise<ZKProof> {
+    const [created] = await db.insert(zkProofs).values(data).returning();
+    return created;
+  }
+
+  async getUserZKProofs(userId: string): Promise<ZKProof[]> {
+    return await db
+      .select()
+      .from(zkProofs)
+      .where(eq(zkProofs.userId, userId))
+      .orderBy(desc(zkProofs.createdAt));
+  }
+
+  async getZKProof(id: string): Promise<ZKProof | undefined> {
+    const [proof] = await db
+      .select()
+      .from(zkProofs)
+      .where(eq(zkProofs.id, id));
+    return proof || undefined;
+  }
+
+  async getAllZKProofs(): Promise<ZKProof[]> {
+    return await db
+      .select()
+      .from(zkProofs)
+      .orderBy(desc(zkProofs.createdAt));
   }
 
   // Blockchain Export operations

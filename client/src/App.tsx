@@ -11,6 +11,7 @@ import SoulOracle from "@/pages/soul-oracle";
 import Redistribution from "@/pages/redistribution";
 import DAO from "@/pages/dao";
 import Profile from "@/pages/profile";
+import ZKSimulation from "@/pages/zk-simulation";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -20,6 +21,7 @@ function Router() {
       <Route path="/soul-oracle" component={SoulOracle} />
       <Route path="/redistribution" component={Redistribution} />
       <Route path="/dao" component={DAO} />
+      <Route path="/zk-simulation" component={ZKSimulation} />
       <Route path="/profile" component={Profile} />
       <Route component={NotFound} />
     </Switch>

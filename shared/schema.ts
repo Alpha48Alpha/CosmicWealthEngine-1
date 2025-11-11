@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, integer, real, timestamp, boolean, index } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, integer, real, timestamp, boolean, index, jsonb } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -168,6 +168,21 @@ export const ipfsArtifacts = pgTable("ipfs_artifacts", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
+// Zero-knowledge proofs for private soul score verification
+export const zkProofs = pgTable("zk_proofs", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  proofType: text("proof_type").notNull(), // 'threshold', 'range', 'equality'
+  commitment: text("commitment").notNull(), // SHA-256 hash of score + nonce
+  criteria: jsonb("criteria").notNull(), // { minScore?: number, maxScore?: number, targetScore?: number }
+  verified: boolean("verified").notNull().default(false),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  userIdIdx: index("zk_proofs_user_id_idx").on(table.userId),
+  proofTypeIdx: index("zk_proofs_proof_type_idx").on(table.proofType),
+  createdAtIdx: index("zk_proofs_created_at_idx").on(table.createdAt),
+}));
+
 export const insertUserSchema = createInsertSchema(users).pick({
   username: true,
   password: true,
@@ -226,6 +241,12 @@ export const insertIPFSArtifactSchema = createInsertSchema(ipfsArtifacts).omit({
   pinnedAt: true,
 });
 
+export const insertZKProofSchema = createInsertSchema(zkProofs).omit({
+  id: true,
+  createdAt: true,
+  verified: true,
+});
+
 export type InsertUser = z.infer<typeof insertUserSchema>;
 export type User = typeof users.$inferSelect;
 export type Contribution = typeof contributions.$inferSelect;
@@ -248,3 +269,5 @@ export type BlockchainExport = typeof blockchainExports.$inferSelect;
 export type InsertBlockchainExport = z.infer<typeof insertBlockchainExportSchema>;
 export type IPFSArtifact = typeof ipfsArtifacts.$inferSelect;
 export type InsertIPFSArtifact = z.infer<typeof insertIPFSArtifactSchema>;
+export type ZKProof = typeof zkProofs.$inferSelect;
+export type InsertZKProof = z.infer<typeof insertZKProofSchema>;
