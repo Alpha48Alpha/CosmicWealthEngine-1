@@ -1,6 +1,7 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
+import { getCurrentUserId, sanitizeUser } from "./auth";
 import { calculateSoulScore, getNextRedistributionDate, getDaysUntilRedistribution, getCosmicCalendarInfo } from "./cosmic";
 import { analyzeSoulAlignment, predictHappiness } from "./ai";
 import { z } from "zod";
@@ -11,11 +12,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // User endpoints
   app.get("/api/user/me", async (req, res) => {
     try {
-      const user = await storage.getUser("default-user");
+      const userId = await getCurrentUserId();
+      const user = await storage.getUser(userId);
       if (!user) {
         return res.status(404).json({ error: "User not found" });
       }
-      res.json(user);
+      res.json(sanitizeUser(user));
     } catch (error) {
       res.status(500).json({ error: "Failed to fetch user" });
     }
@@ -23,7 +25,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/user/stats", async (req, res) => {
     try {
-      const userId = "default-user";
+      const userId = await getCurrentUserId();
       const user = await storage.getUser(userId);
       const contributions = await storage.getUserContributions(userId);
       const allUsers = await storage.getAllUsers();
@@ -45,7 +47,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/user/withdraw", async (req, res) => {
     try {
       const { amount } = req.body;
-      const userId = "default-user";
+      const userId = await getCurrentUserId();
       const user = await storage.getUser(userId);
       
       if (!user || amount > user.balance) {
@@ -62,7 +64,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Contribution endpoints
   app.post("/api/contributions", async (req, res) => {
     try {
-      const userId = "default-user";
+      const userId = await getCurrentUserId();
       const data = insertContributionSchema.omit({ userId: true }).parse(req.body);
       
       const contribution = await storage.createContribution({
@@ -85,7 +87,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/contributions", async (req, res) => {
     try {
-      const userId = "default-user";
+      const userId = await getCurrentUserId();
       const contributions = await storage.getUserContributions(userId);
       res.json(contributions);
     } catch (error) {
@@ -95,7 +97,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/contributions/ai-analysis", async (req, res) => {
     try {
-      const userId = "default-user";
+      const userId = await getCurrentUserId();
       const user = await storage.getUser(userId);
       const contributions = await storage.getUserContributions(userId);
       
@@ -136,7 +138,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/pool/contribute", async (req, res) => {
     try {
       const { amount } = req.body;
-      const userId = "default-user";
+      const userId = await getCurrentUserId();
       
       if (!amount || amount <= 0) {
         return res.status(400).json({ error: "Invalid amount" });
@@ -273,7 +275,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/dao/voting-power", async (req, res) => {
     try {
-      const userId = "default-user";
+      const userId = await getCurrentUserId();
       const user = await storage.getUser(userId);
       const allUsers = await storage.getAllUsers();
       const totalSoulScore = allUsers.reduce((sum, u) => sum + u.soulScore, 0);
@@ -290,7 +292,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/dao/vote", async (req, res) => {
     try {
       const { proposalId, support } = req.body;
-      const userId = "default-user";
+      const userId = await getCurrentUserId();
       
       const existingVote = await storage.getUserVote(proposalId, userId);
       if (existingVote) {
@@ -318,7 +320,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Activity feed
   app.get("/api/activity/recent", async (req, res) => {
     try {
-      const userId = "default-user";
+      const userId = await getCurrentUserId();
       const contributions = await storage.getUserContributions(userId);
       
       const activity = contributions.slice(0, 5).map(c => ({
@@ -336,7 +338,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Happiness prediction
   app.get("/api/happiness/predict", async (req, res) => {
     try {
-      const userId = "default-user";
+      const userId = await getCurrentUserId();
       const user = await storage.getUser(userId);
       const contributions = await storage.getUserContributions(userId);
       

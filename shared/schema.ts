@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, integer, real, timestamp, boolean } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, integer, real, timestamp, boolean, index } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -11,16 +11,22 @@ export const users = pgTable("users", {
   balance: real("balance").notNull().default(0),
   spiritualContribution: real("spiritual_contribution").notNull().default(0),
   happinessScore: real("happiness_score").default(50),
-});
+}, (table) => ({
+  soulScoreIdx: index("users_soul_score_idx").on(table.soulScore),
+  usernameIdx: index("users_username_idx").on(table.username),
+}));
 
 export const contributions = pgTable("contributions", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  userId: varchar("user_id").notNull(),
+  userId: varchar("user_id").notNull().references(() => users.id),
   type: text("type").notNull(),
   description: text("description").notNull(),
   symbolicValue: real("symbolic_value").notNull(),
   timestamp: timestamp("timestamp").notNull().defaultNow(),
-});
+}, (table) => ({
+  userIdIdx: index("contributions_user_id_idx").on(table.userId),
+  timestampIdx: index("contributions_timestamp_idx").on(table.timestamp),
+}));
 
 export const redistributions = pgTable("redistributions", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -29,15 +35,20 @@ export const redistributions = pgTable("redistributions", {
   totalSoulScore: real("total_soul_score").notNull(),
   executedAt: timestamp("executed_at").notNull().defaultNow(),
   nextRedistribution: timestamp("next_redistribution").notNull(),
-});
+}, (table) => ({
+  executedAtIdx: index("redistributions_executed_at_idx").on(table.executedAt),
+}));
 
 export const redistributionPayouts = pgTable("redistribution_payouts", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  redistributionId: varchar("redistribution_id").notNull(),
-  userId: varchar("user_id").notNull(),
+  redistributionId: varchar("redistribution_id").notNull().references(() => redistributions.id),
+  userId: varchar("user_id").notNull().references(() => users.id),
   soulScore: real("soul_score").notNull(),
   payout: real("payout").notNull(),
-});
+}, (table) => ({
+  redistributionIdIdx: index("payouts_redistribution_id_idx").on(table.redistributionId),
+  userIdIdx: index("payouts_user_id_idx").on(table.userId),
+}));
 
 export const daoProposals = pgTable("dao_proposals", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -47,26 +58,114 @@ export const daoProposals = pgTable("dao_proposals", {
   targetValue: real("target_value"),
   triggerCondition: text("trigger_condition"),
   status: text("status").notNull().default("active"),
-  createdBy: varchar("created_by").notNull(),
+  createdBy: varchar("created_by").notNull().references(() => users.id),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   votingEndsAt: timestamp("voting_ends_at").notNull(),
   executed: boolean("executed").notNull().default(false),
-});
+}, (table) => ({
+  statusIdx: index("proposals_status_idx").on(table.status),
+  createdByIdx: index("proposals_created_by_idx").on(table.createdBy),
+  createdAtIdx: index("proposals_created_at_idx").on(table.createdAt),
+}));
 
 export const daoVotes = pgTable("dao_votes", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  proposalId: varchar("proposal_id").notNull(),
-  userId: varchar("user_id").notNull(),
+  proposalId: varchar("proposal_id").notNull().references(() => daoProposals.id),
+  userId: varchar("user_id").notNull().references(() => users.id),
   voteWeight: real("vote_weight").notNull(),
   support: boolean("support").notNull(),
   votedAt: timestamp("voted_at").notNull().defaultNow(),
-});
+}, (table) => ({
+  proposalIdIdx: index("votes_proposal_id_idx").on(table.proposalId),
+  userIdIdx: index("votes_user_id_idx").on(table.userId),
+  proposalUserIdx: index("votes_proposal_user_idx").on(table.proposalId, table.userId),
+}));
 
 export const poolContributions = pgTable("pool_contributions", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  userId: varchar("user_id").notNull(),
+  userId: varchar("user_id").notNull().references(() => users.id),
   amount: real("amount").notNull(),
   timestamp: timestamp("timestamp").notNull().defaultNow(),
+}, (table) => ({
+  userIdIdx: index("pool_contributions_user_id_idx").on(table.userId),
+}));
+
+// Event log for all system actions (immutable)
+export const events = pgTable("events", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  eventType: text("event_type").notNull(), // contribution, vote, redistribution, prediction, etc.
+  userId: varchar("user_id").references(() => users.id),
+  entityId: varchar("entity_id"), // ID of related entity (contribution, proposal, etc.)
+  data: text("data").notNull(), // JSON payload
+  timestamp: timestamp("timestamp").notNull().defaultNow(),
+}, (table) => ({
+  userIdIdx: index("events_user_id_idx").on(table.userId),
+  eventTypeIdx: index("events_event_type_idx").on(table.eventType),
+  timestampIdx: index("events_timestamp_idx").on(table.timestamp),
+}));
+
+// AI happiness predictions with feedback loop
+export const happinessPredictions = pgTable("happiness_predictions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  inputSoulScore: real("input_soul_score").notNull(),
+  inputContributions: integer("input_contributions").notNull(),
+  inputBalance: real("input_balance").notNull(),
+  predictedHappiness: real("predicted_happiness").notNull(),
+  actualFeedback: real("actual_feedback"), // User's actual happiness rating (1-100)
+  modelVersion: text("model_version").notNull().default("v1.0"),
+  predictionError: real("prediction_error"), // Calculated after feedback
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  feedbackAt: timestamp("feedback_at"),
+}, (table) => ({
+  userIdIdx: index("predictions_user_id_idx").on(table.userId),
+  createdAtIdx: index("predictions_created_at_idx").on(table.createdAt),
+}));
+
+// Zero-knowledge proof commitments (simulation)
+export const zkCommitments = pgTable("zk_commitments", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  entityType: text("entity_type").notNull(), // soul_score, contribution, vote
+  entityId: varchar("entity_id"),
+  commitmentHash: text("commitment_hash").notNull(), // SHA-256 hash
+  challengeHash: text("challenge_hash"),
+  responseHash: text("response_hash"),
+  verified: boolean("verified").notNull().default(false),
+  verifiedAt: timestamp("verified_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  userIdIdx: index("zk_user_id_idx").on(table.userId),
+  entityTypeIdx: index("zk_entity_type_idx").on(table.entityType),
+  createdAtIdx: index("zk_created_at_idx").on(table.createdAt),
+}));
+
+// Blockchain export artifacts
+export const blockchainExports = pgTable("blockchain_exports", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  exportType: text("export_type").notNull(), // full_state, redistribution, governance
+  version: text("version").notNull(),
+  contractData: text("contract_data").notNull(), // JSON artifact
+  solidityTemplate: text("solidity_template"), // Optional Solidity code
+  participantCount: integer("participant_count").notNull(),
+  totalValue: real("total_value").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  createdBy: varchar("created_by").notNull().references(() => users.id),
+}, (table) => ({
+  exportTypeIdx: index("exports_export_type_idx").on(table.exportType),
+  createdAtIdx: index("exports_created_at_idx").on(table.createdAt),
+}));
+
+// IPFS metadata artifacts
+export const ipfsArtifacts = pgTable("ipfs_artifacts", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  entityType: text("entity_type").notNull(), // contribution, redistribution, ritual
+  entityId: varchar("entity_id").notNull(),
+  metadata: text("metadata").notNull(), // JSON metadata
+  cid: text("cid"), // IPFS CID (null until pinned)
+  pinned: boolean("pinned").notNull().default(false),
+  pinnedAt: timestamp("pinned_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
 export const insertUserSchema = createInsertSchema(users).pick({
@@ -96,6 +195,37 @@ export const insertPoolContributionSchema = createInsertSchema(poolContributions
   timestamp: true,
 });
 
+export const insertEventSchema = createInsertSchema(events).omit({
+  id: true,
+  timestamp: true,
+});
+
+export const insertHappinessPredictionSchema = createInsertSchema(happinessPredictions).omit({
+  id: true,
+  createdAt: true,
+  feedbackAt: true,
+  predictionError: true,
+});
+
+export const insertZKCommitmentSchema = createInsertSchema(zkCommitments).omit({
+  id: true,
+  createdAt: true,
+  verified: true,
+  verifiedAt: true,
+});
+
+export const insertBlockchainExportSchema = createInsertSchema(blockchainExports).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertIPFSArtifactSchema = createInsertSchema(ipfsArtifacts).omit({
+  id: true,
+  createdAt: true,
+  pinned: true,
+  pinnedAt: true,
+});
+
 export type InsertUser = z.infer<typeof insertUserSchema>;
 export type User = typeof users.$inferSelect;
 export type Contribution = typeof contributions.$inferSelect;
@@ -108,3 +238,13 @@ export type DAOVote = typeof daoVotes.$inferSelect;
 export type InsertDAOVote = z.infer<typeof insertDAOVoteSchema>;
 export type PoolContribution = typeof poolContributions.$inferSelect;
 export type InsertPoolContribution = z.infer<typeof insertPoolContributionSchema>;
+export type Event = typeof events.$inferSelect;
+export type InsertEvent = z.infer<typeof insertEventSchema>;
+export type HappinessPrediction = typeof happinessPredictions.$inferSelect;
+export type InsertHappinessPrediction = z.infer<typeof insertHappinessPredictionSchema>;
+export type ZKCommitment = typeof zkCommitments.$inferSelect;
+export type InsertZKCommitment = z.infer<typeof insertZKCommitmentSchema>;
+export type BlockchainExport = typeof blockchainExports.$inferSelect;
+export type InsertBlockchainExport = z.infer<typeof insertBlockchainExportSchema>;
+export type IPFSArtifact = typeof ipfsArtifacts.$inferSelect;
+export type InsertIPFSArtifact = z.infer<typeof insertIPFSArtifactSchema>;

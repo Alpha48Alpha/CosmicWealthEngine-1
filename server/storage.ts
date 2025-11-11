@@ -1,5 +1,42 @@
-import { type User, type InsertUser, type Contribution, type InsertContribution, type Redistribution, type RedistributionPayout, type DAOProposal, type InsertDAOProposal, type DAOVote, type InsertDAOVote, type PoolContribution, type InsertPoolContribution } from "@shared/schema";
-import { randomUUID } from "crypto";
+import {
+  type User,
+  type InsertUser,
+  type Contribution,
+  type InsertContribution,
+  type Redistribution,
+  type RedistributionPayout,
+  type DAOProposal,
+  type InsertDAOProposal,
+  type DAOVote,
+  type InsertDAOVote,
+  type PoolContribution,
+  type InsertPoolContribution,
+  type Event,
+  type InsertEvent,
+  type HappinessPrediction,
+  type InsertHappinessPrediction,
+  type ZKCommitment,
+  type InsertZKCommitment,
+  type BlockchainExport,
+  type InsertBlockchainExport,
+  type IPFSArtifact,
+  type InsertIPFSArtifact,
+  users,
+  contributions,
+  redistributions,
+  redistributionPayouts,
+  daoProposals,
+  daoVotes,
+  poolContributions,
+  events,
+  happinessPredictions,
+  zkCommitments,
+  blockchainExports,
+  ipfsArtifacts,
+} from "@shared/schema";
+import { db } from "./db";
+import { eq, desc, and, sql } from "drizzle-orm";
+import bcrypt from "bcrypt";
 
 export interface IStorage {
   // User operations
@@ -10,19 +47,19 @@ export interface IStorage {
   updateUserBalance(id: string, balance: number): Promise<void>;
   updateUserHappiness(id: string, happinessScore: number): Promise<void>;
   getAllUsers(): Promise<User[]>;
-  
+
   // Contribution operations
   createContribution(contribution: InsertContribution): Promise<Contribution>;
   getUserContributions(userId: string): Promise<Contribution[]>;
   getRecentContributions(limit?: number): Promise<Contribution[]>;
-  
+
   // Redistribution operations
   createRedistribution(data: Omit<Redistribution, 'id'>): Promise<Redistribution>;
   getLatestRedistribution(): Promise<Redistribution | undefined>;
   getRedistributionHistory(limit?: number): Promise<Redistribution[]>;
   createRedistributionPayout(payout: Omit<RedistributionPayout, 'id'>): Promise<RedistributionPayout>;
   getRedistributionPayouts(redistributionId: string): Promise<RedistributionPayout[]>;
-  
+
   // DAO operations
   createProposal(proposal: InsertDAOProposal): Promise<DAOProposal>;
   getProposal(id: string): Promise<DAOProposal | undefined>;
@@ -31,239 +68,369 @@ export interface IStorage {
   createVote(vote: InsertDAOVote): Promise<DAOVote>;
   getProposalVotes(proposalId: string): Promise<DAOVote[]>;
   getUserVote(proposalId: string, userId: string): Promise<DAOVote | undefined>;
-  
+
   // Pool operations
   createPoolContribution(contribution: InsertPoolContribution): Promise<PoolContribution>;
   getAllPoolContributions(): Promise<PoolContribution[]>;
   getTotalPool(): Promise<number>;
+
+  // Event log operations
+  createEvent(event: InsertEvent): Promise<Event>;
+  getRecentEvents(limit?: number): Promise<Event[]>;
+  getUserEvents(userId: string, limit?: number): Promise<Event[]>;
+
+  // AI Happiness Prediction operations
+  createPrediction(prediction: InsertHappinessPrediction): Promise<HappinessPrediction>;
+  getUserPredictions(userId: string, limit?: number): Promise<HappinessPrediction[]>;
+  updatePredictionFeedback(id: string, actualFeedback: number): Promise<void>;
+  getLatestPrediction(userId: string): Promise<HappinessPrediction | undefined>;
+
+  // Zero-Knowledge Proof operations
+  createZKCommitment(commitment: InsertZKCommitment): Promise<ZKCommitment>;
+  getZKCommitment(id: string): Promise<ZKCommitment | undefined>;
+  updateZKVerification(id: string, challengeHash: string, responseHash: string, verified: boolean): Promise<void>;
+  getUserZKCommitments(userId: string): Promise<ZKCommitment[]>;
+
+  // Blockchain Export operations
+  createBlockchainExport(exportData: InsertBlockchainExport): Promise<BlockchainExport>;
+  getBlockchainExports(limit?: number): Promise<BlockchainExport[]>;
+  getLatestExport(exportType: string): Promise<BlockchainExport | undefined>;
+
+  // IPFS Artifact operations
+  createIPFSArtifact(artifact: InsertIPFSArtifact): Promise<IPFSArtifact>;
+  getIPFSArtifact(id: string): Promise<IPFSArtifact | undefined>;
+  updateIPFSPin(id: string, cid: string): Promise<void>;
+  getUnpinnedArtifacts(limit?: number): Promise<IPFSArtifact[]>;
 }
 
-export class MemStorage implements IStorage {
-  private users: Map<string, User>;
-  private contributions: Map<string, Contribution>;
-  private redistributions: Map<string, Redistribution>;
-  private redistributionPayouts: Map<string, RedistributionPayout>;
-  private daoProposals: Map<string, DAOProposal>;
-  private daoVotes: Map<string, DAOVote>;
-  private poolContributions: Map<string, PoolContribution>;
-  private lastRedistribution: Date;
-  private currentCycle: number;
-
-  constructor() {
-    this.users = new Map();
-    this.contributions = new Map();
-    this.redistributions = new Map();
-    this.redistributionPayouts = new Map();
-    this.daoProposals = new Map();
-    this.daoVotes = new Map();
-    this.poolContributions = new Map();
-    this.lastRedistribution = new Date();
-    this.currentCycle = 0;
-    
-    // Create a default user for testing
-    const defaultUser: User = {
-      id: "default-user",
-      username: "CosmicPioneer",
-      password: "hashed_password",
-      soulScore: 42,
-      balance: 125.50,
-      spiritualContribution: 0.325,
-      happinessScore: 75,
-    };
-    this.users.set(defaultUser.id, defaultUser);
-  }
-
+export class DatabaseStorage implements IStorage {
   // User operations
   async getUser(id: string): Promise<User | undefined> {
-    return this.users.get(id);
+    const [user] = await db.select().from(users).where(eq(users.id, id));
+    return user || undefined;
   }
 
   async getUserByUsername(username: string): Promise<User | undefined> {
-    return Array.from(this.users.values()).find(
-      (user) => user.username === username,
-    );
+    const [user] = await db.select().from(users).where(eq(users.username, username));
+    return user || undefined;
   }
 
   async createUser(insertUser: InsertUser): Promise<User> {
-    const id = randomUUID();
-    const user: User = { 
-      ...insertUser, 
-      id,
-      soulScore: 29,
-      balance: 0,
-      spiritualContribution: 0,
-      happinessScore: 50,
-    };
-    this.users.set(id, user);
+    // Hash password before storing
+    const hashedPassword = await bcrypt.hash(insertUser.password, 10);
+    const [user] = await db
+      .insert(users)
+      .values({
+        ...insertUser,
+        password: hashedPassword,
+      })
+      .returning();
     return user;
   }
 
   async updateUserSoulScore(id: string, soulScore: number, spiritualContribution: number): Promise<void> {
-    const user = this.users.get(id);
-    if (user) {
-      user.soulScore = soulScore;
-      user.spiritualContribution = spiritualContribution;
-      this.users.set(id, user);
-    }
+    await db
+      .update(users)
+      .set({ soulScore, spiritualContribution })
+      .where(eq(users.id, id));
   }
 
   async updateUserBalance(id: string, balance: number): Promise<void> {
-    const user = this.users.get(id);
-    if (user) {
-      user.balance = balance;
-      this.users.set(id, user);
-    }
+    await db.update(users).set({ balance }).where(eq(users.id, id));
   }
 
   async updateUserHappiness(id: string, happinessScore: number): Promise<void> {
-    const user = this.users.get(id);
-    if (user) {
-      user.happinessScore = happinessScore;
-      this.users.set(id, user);
-    }
+    await db.update(users).set({ happinessScore }).where(eq(users.id, id));
   }
 
   async getAllUsers(): Promise<User[]> {
-    return Array.from(this.users.values());
+    return await db.select().from(users);
   }
 
   // Contribution operations
-  async createContribution(insertContribution: InsertContribution): Promise<Contribution> {
-    const id = randomUUID();
-    const contribution: Contribution = {
-      ...insertContribution,
-      id,
-      timestamp: new Date(),
-    };
-    this.contributions.set(id, contribution);
-    return contribution;
+  async createContribution(contribution: InsertContribution): Promise<Contribution> {
+    const [created] = await db.insert(contributions).values(contribution).returning();
+    return created;
   }
 
   async getUserContributions(userId: string): Promise<Contribution[]> {
-    return Array.from(this.contributions.values())
-      .filter(c => c.userId === userId)
-      .sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime());
+    return await db
+      .select()
+      .from(contributions)
+      .where(eq(contributions.userId, userId))
+      .orderBy(desc(contributions.timestamp));
   }
 
   async getRecentContributions(limit: number = 10): Promise<Contribution[]> {
-    return Array.from(this.contributions.values())
-      .sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime())
-      .slice(0, limit);
+    return await db
+      .select()
+      .from(contributions)
+      .orderBy(desc(contributions.timestamp))
+      .limit(limit);
   }
 
   // Redistribution operations
   async createRedistribution(data: Omit<Redistribution, 'id'>): Promise<Redistribution> {
-    const id = randomUUID();
-    const redistribution: Redistribution = { ...data, id };
-    this.redistributions.set(id, redistribution);
-    this.lastRedistribution = data.executedAt;
-    this.currentCycle = data.cycleNumber;
+    const [redistribution] = await db.insert(redistributions).values(data).returning();
     return redistribution;
   }
 
   async getLatestRedistribution(): Promise<Redistribution | undefined> {
-    const redistributions = Array.from(this.redistributions.values());
-    if (redistributions.length === 0) return undefined;
-    return redistributions.sort((a, b) => b.executedAt.getTime() - a.executedAt.getTime())[0];
+    const [latest] = await db
+      .select()
+      .from(redistributions)
+      .orderBy(desc(redistributions.executedAt))
+      .limit(1);
+    return latest || undefined;
   }
 
   async getRedistributionHistory(limit: number = 10): Promise<Redistribution[]> {
-    return Array.from(this.redistributions.values())
-      .sort((a, b) => b.executedAt.getTime() - a.executedAt.getTime())
-      .slice(0, limit);
+    return await db
+      .select()
+      .from(redistributions)
+      .orderBy(desc(redistributions.executedAt))
+      .limit(limit);
   }
 
   async createRedistributionPayout(payout: Omit<RedistributionPayout, 'id'>): Promise<RedistributionPayout> {
-    const id = randomUUID();
-    const redistributionPayout: RedistributionPayout = { ...payout, id };
-    this.redistributionPayouts.set(id, redistributionPayout);
-    return redistributionPayout;
+    const [created] = await db.insert(redistributionPayouts).values(payout).returning();
+    return created;
   }
 
   async getRedistributionPayouts(redistributionId: string): Promise<RedistributionPayout[]> {
-    return Array.from(this.redistributionPayouts.values())
-      .filter(p => p.redistributionId === redistributionId);
+    return await db
+      .select()
+      .from(redistributionPayouts)
+      .where(eq(redistributionPayouts.redistributionId, redistributionId));
   }
 
   // DAO operations
-  async createProposal(insertProposal: InsertDAOProposal): Promise<DAOProposal> {
-    const id = randomUUID();
-    const proposal: DAOProposal = {
-      ...insertProposal,
-      id,
-      status: "active",
-      createdAt: new Date(),
-      executed: false,
-    };
-    this.daoProposals.set(id, proposal);
-    return proposal;
+  async createProposal(proposal: InsertDAOProposal): Promise<DAOProposal> {
+    const [created] = await db.insert(daoProposals).values(proposal).returning();
+    return created;
   }
 
   async getProposal(id: string): Promise<DAOProposal | undefined> {
-    return this.daoProposals.get(id);
+    const [proposal] = await db.select().from(daoProposals).where(eq(daoProposals.id, id));
+    return proposal || undefined;
   }
 
   async getAllProposals(): Promise<DAOProposal[]> {
-    return Array.from(this.daoProposals.values())
-      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+    return await db
+      .select()
+      .from(daoProposals)
+      .orderBy(desc(daoProposals.createdAt));
   }
 
   async updateProposalStatus(id: string, status: string, executed: boolean): Promise<void> {
-    const proposal = this.daoProposals.get(id);
-    if (proposal) {
-      proposal.status = status;
-      proposal.executed = executed;
-      this.daoProposals.set(id, proposal);
-    }
+    await db
+      .update(daoProposals)
+      .set({ status, executed })
+      .where(eq(daoProposals.id, id));
   }
 
-  async createVote(insertVote: InsertDAOVote): Promise<DAOVote> {
-    const id = randomUUID();
-    const vote: DAOVote = {
-      ...insertVote,
-      id,
-      votedAt: new Date(),
-    };
-    this.daoVotes.set(id, vote);
-    return vote;
+  async createVote(vote: InsertDAOVote): Promise<DAOVote> {
+    const [created] = await db.insert(daoVotes).values(vote).returning();
+    return created;
   }
 
   async getProposalVotes(proposalId: string): Promise<DAOVote[]> {
-    return Array.from(this.daoVotes.values())
-      .filter(v => v.proposalId === proposalId);
+    return await db
+      .select()
+      .from(daoVotes)
+      .where(eq(daoVotes.proposalId, proposalId));
   }
 
   async getUserVote(proposalId: string, userId: string): Promise<DAOVote | undefined> {
-    return Array.from(this.daoVotes.values())
-      .find(v => v.proposalId === proposalId && v.userId === userId);
+    const [vote] = await db
+      .select()
+      .from(daoVotes)
+      .where(and(eq(daoVotes.proposalId, proposalId), eq(daoVotes.userId, userId)));
+    return vote || undefined;
   }
 
   // Pool operations
-  async createPoolContribution(insertContribution: InsertPoolContribution): Promise<PoolContribution> {
-    const id = randomUUID();
-    const contribution: PoolContribution = {
-      ...insertContribution,
-      id,
-      timestamp: new Date(),
-    };
-    this.poolContributions.set(id, contribution);
-    return contribution;
+  async createPoolContribution(contribution: InsertPoolContribution): Promise<PoolContribution> {
+    const [created] = await db.insert(poolContributions).values(contribution).returning();
+    return created;
   }
 
   async getAllPoolContributions(): Promise<PoolContribution[]> {
-    return Array.from(this.poolContributions.values());
+    return await db.select().from(poolContributions);
   }
 
   async getTotalPool(): Promise<number> {
-    const contributions = Array.from(this.poolContributions.values());
-    const totalIn = contributions.reduce((sum, c) => sum + c.amount, 0);
-    
-    // Subtract distributed amounts
-    const payouts = Array.from(this.redistributionPayouts.values());
-    const totalOut = payouts.reduce((sum, p) => sum + p.payout, 0);
-    
+    const contributionsData = await db.select().from(poolContributions);
+    const totalIn = contributionsData.reduce((sum, c) => sum + c.amount, 0);
+
+    const payoutsData = await db.select().from(redistributionPayouts);
+    const totalOut = payoutsData.reduce((sum, p) => sum + p.payout, 0);
+
     return Math.max(0, totalIn - totalOut);
+  }
+
+  // Event log operations
+  async createEvent(event: InsertEvent): Promise<Event> {
+    const [created] = await db.insert(events).values(event).returning();
+    return created;
+  }
+
+  async getRecentEvents(limit: number = 50): Promise<Event[]> {
+    return await db
+      .select()
+      .from(events)
+      .orderBy(desc(events.timestamp))
+      .limit(limit);
+  }
+
+  async getUserEvents(userId: string, limit: number = 50): Promise<Event[]> {
+    return await db
+      .select()
+      .from(events)
+      .where(eq(events.userId, userId))
+      .orderBy(desc(events.timestamp))
+      .limit(limit);
+  }
+
+  // AI Happiness Prediction operations
+  async createPrediction(prediction: InsertHappinessPrediction): Promise<HappinessPrediction> {
+    const [created] = await db.insert(happinessPredictions).values(prediction).returning();
+    return created;
+  }
+
+  async getUserPredictions(userId: string, limit: number = 10): Promise<HappinessPrediction[]> {
+    return await db
+      .select()
+      .from(happinessPredictions)
+      .where(eq(happinessPredictions.userId, userId))
+      .orderBy(desc(happinessPredictions.createdAt))
+      .limit(limit);
+  }
+
+  async updatePredictionFeedback(id: string, actualFeedback: number): Promise<void> {
+    const [prediction] = await db
+      .select()
+      .from(happinessPredictions)
+      .where(eq(happinessPredictions.id, id));
+
+    if (prediction) {
+      const predictionError = Math.abs(prediction.predictedHappiness - actualFeedback);
+      await db
+        .update(happinessPredictions)
+        .set({
+          actualFeedback,
+          predictionError,
+          feedbackAt: new Date(),
+        })
+        .where(eq(happinessPredictions.id, id));
+    }
+  }
+
+  async getLatestPrediction(userId: string): Promise<HappinessPrediction | undefined> {
+    const [latest] = await db
+      .select()
+      .from(happinessPredictions)
+      .where(eq(happinessPredictions.userId, userId))
+      .orderBy(desc(happinessPredictions.createdAt))
+      .limit(1);
+    return latest || undefined;
+  }
+
+  // Zero-Knowledge Proof operations
+  async createZKCommitment(commitment: InsertZKCommitment): Promise<ZKCommitment> {
+    const [created] = await db.insert(zkCommitments).values(commitment).returning();
+    return created;
+  }
+
+  async getZKCommitment(id: string): Promise<ZKCommitment | undefined> {
+    const [commitment] = await db
+      .select()
+      .from(zkCommitments)
+      .where(eq(zkCommitments.id, id));
+    return commitment || undefined;
+  }
+
+  async updateZKVerification(
+    id: string,
+    challengeHash: string,
+    responseHash: string,
+    verified: boolean
+  ): Promise<void> {
+    await db
+      .update(zkCommitments)
+      .set({
+        challengeHash,
+        responseHash,
+        verified,
+        verifiedAt: verified ? new Date() : null,
+      })
+      .where(eq(zkCommitments.id, id));
+  }
+
+  async getUserZKCommitments(userId: string): Promise<ZKCommitment[]> {
+    return await db
+      .select()
+      .from(zkCommitments)
+      .where(eq(zkCommitments.userId, userId))
+      .orderBy(desc(zkCommitments.createdAt));
+  }
+
+  // Blockchain Export operations
+  async createBlockchainExport(exportData: InsertBlockchainExport): Promise<BlockchainExport> {
+    const [created] = await db.insert(blockchainExports).values(exportData).returning();
+    return created;
+  }
+
+  async getBlockchainExports(limit: number = 10): Promise<BlockchainExport[]> {
+    return await db
+      .select()
+      .from(blockchainExports)
+      .orderBy(desc(blockchainExports.createdAt))
+      .limit(limit);
+  }
+
+  async getLatestExport(exportType: string): Promise<BlockchainExport | undefined> {
+    const [latest] = await db
+      .select()
+      .from(blockchainExports)
+      .where(eq(blockchainExports.exportType, exportType))
+      .orderBy(desc(blockchainExports.createdAt))
+      .limit(1);
+    return latest || undefined;
+  }
+
+  // IPFS Artifact operations
+  async createIPFSArtifact(artifact: InsertIPFSArtifact): Promise<IPFSArtifact> {
+    const [created] = await db.insert(ipfsArtifacts).values(artifact).returning();
+    return created;
+  }
+
+  async getIPFSArtifact(id: string): Promise<IPFSArtifact | undefined> {
+    const [artifact] = await db
+      .select()
+      .from(ipfsArtifacts)
+      .where(eq(ipfsArtifacts.id, id));
+    return artifact || undefined;
+  }
+
+  async updateIPFSPin(id: string, cid: string): Promise<void> {
+    await db
+      .update(ipfsArtifacts)
+      .set({
+        cid,
+        pinned: true,
+        pinnedAt: new Date(),
+      })
+      .where(eq(ipfsArtifacts.id, id));
+  }
+
+  async getUnpinnedArtifacts(limit: number = 10): Promise<IPFSArtifact[]> {
+    return await db
+      .select()
+      .from(ipfsArtifacts)
+      .where(eq(ipfsArtifacts.pinned, false))
+      .limit(limit);
   }
 }
 
-export const storage = new MemStorage();
+export const storage = new DatabaseStorage();
