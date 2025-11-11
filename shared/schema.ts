@@ -143,17 +143,21 @@ export const zkCommitments = pgTable("zk_commitments", {
 // Blockchain export artifacts
 export const blockchainExports = pgTable("blockchain_exports", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  exportType: text("export_type").notNull(), // full_state, redistribution, governance
-  version: text("version").notNull(),
-  contractData: text("contract_data").notNull(), // JSON artifact
-  solidityTemplate: text("solidity_template"), // Optional Solidity code
-  participantCount: integer("participant_count").notNull(),
-  totalValue: real("total_value").notNull(),
+  exportedBy: varchar("exported_by").notNull().references(() => users.id),
+  network: varchar("network").notNull(), // ethereum, polygon, base, etc.
+  solidityContract: text("solidity_contract").notNull(), // Generated Solidity code
+  deploymentScript: text("deployment_script").notNull(), // Hardhat deployment script
+  manifestJson: jsonb("manifest_json").notNull(), // Initialization data
+  version: varchar("version").notNull(), // Semantic version
+  totalUsers: integer("total_users").notNull(),
+  totalSoulScore: real("total_soul_score").notNull(),
+  totalBalance: real("total_balance").notNull(),
+  exportHash: varchar("export_hash").notNull(), // SHA-256 hash for integrity
   createdAt: timestamp("created_at").notNull().defaultNow(),
-  createdBy: varchar("created_by").notNull().references(() => users.id),
 }, (table) => ({
-  exportTypeIdx: index("exports_export_type_idx").on(table.exportType),
+  networkIdx: index("exports_network_idx").on(table.network),
   createdAtIdx: index("exports_created_at_idx").on(table.createdAt),
+  exportedByIdx: index("exports_exported_by_idx").on(table.exportedBy),
 }));
 
 // IPFS metadata artifacts

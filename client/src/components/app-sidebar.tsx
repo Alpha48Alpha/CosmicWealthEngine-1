@@ -1,4 +1,4 @@
-import { Home, Sparkles, RefreshCw, Users, User, Shield } from "lucide-react";
+import { Home, Sparkles, RefreshCw, Users, User, Shield, Package } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import {
   Sidebar,
@@ -37,6 +37,11 @@ const menuItems = [
     title: "ZK Simulation",
     url: "/zk-simulation",
     icon: Shield,
+  },
+  {
+    title: "Blockchain Export",
+    url: "/blockchain-export",
+    icon: Package,
   },
   {
     title: "Profile",

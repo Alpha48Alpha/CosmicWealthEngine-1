@@ -12,6 +12,7 @@ import Redistribution from "@/pages/redistribution";
 import DAO from "@/pages/dao";
 import Profile from "@/pages/profile";
 import ZKSimulation from "@/pages/zk-simulation";
+import BlockchainExport from "@/pages/blockchain-export";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -22,6 +23,7 @@ function Router() {
       <Route path="/redistribution" component={Redistribution} />
       <Route path="/dao" component={DAO} />
       <Route path="/zk-simulation" component={ZKSimulation} />
+      <Route path="/blockchain-export" component={BlockchainExport} />
       <Route path="/profile" component={Profile} />
       <Route component={NotFound} />
     </Switch>

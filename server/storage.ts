@@ -103,7 +103,9 @@ export interface IStorage {
   // Blockchain Export operations
   createBlockchainExport(exportData: InsertBlockchainExport): Promise<BlockchainExport>;
   getBlockchainExports(limit?: number): Promise<BlockchainExport[]>;
-  getLatestExport(exportType: string): Promise<BlockchainExport | undefined>;
+  getUserBlockchainExports(userId: string, limit?: number): Promise<BlockchainExport[]>;
+  getBlockchainExport(id: string): Promise<BlockchainExport | undefined>;
+  getAllBlockchainExports(): Promise<BlockchainExport[]>;
 
   // IPFS Artifact operations
   createIPFSArtifact(artifact: InsertIPFSArtifact): Promise<IPFSArtifact>;
@@ -427,14 +429,28 @@ export class DatabaseStorage implements IStorage {
       .limit(limit);
   }
 
-  async getLatestExport(exportType: string): Promise<BlockchainExport | undefined> {
-    const [latest] = await db
+  async getUserBlockchainExports(userId: string, limit: number = 10): Promise<BlockchainExport[]> {
+    return await db
       .select()
       .from(blockchainExports)
-      .where(eq(blockchainExports.exportType, exportType))
+      .where(eq(blockchainExports.exportedBy, userId))
       .orderBy(desc(blockchainExports.createdAt))
-      .limit(1);
-    return latest || undefined;
+      .limit(limit);
+  }
+
+  async getBlockchainExport(id: string): Promise<BlockchainExport | undefined> {
+    const [exportRecord] = await db
+      .select()
+      .from(blockchainExports)
+      .where(eq(blockchainExports.id, id));
+    return exportRecord || undefined;
+  }
+
+  async getAllBlockchainExports(): Promise<BlockchainExport[]> {
+    return await db
+      .select()
+      .from(blockchainExports)
+      .orderBy(desc(blockchainExports.createdAt));
   }
 
   // IPFS Artifact operations

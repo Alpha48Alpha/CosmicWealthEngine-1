@@ -527,6 +527,71 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Blockchain Export endpoints
+  app.get("/api/blockchain/networks", async (req, res) => {
+    try {
+      const { SUPPORTED_NETWORKS } = await import("./blockchain-export");
+      res.json(SUPPORTED_NETWORKS);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch networks" });
+    }
+  });
+
+  app.post("/api/blockchain/export", async (req, res) => {
+    try {
+      const userId = await getCurrentUserId();
+      const { network } = req.body;
+
+      if (!network) {
+        return res.status(400).json({ error: "Network is required" });
+      }
+
+      const { generateBlockchainExport } = await import("./blockchain-export");
+      const exportResult = await generateBlockchainExport(network, userId);
+
+      res.json(exportResult);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message || "Failed to generate blockchain export" });
+    }
+  });
+
+  app.get("/api/blockchain/exports", async (req, res) => {
+    try {
+      const userId = await getCurrentUserId();
+      const exports = await storage.getUserBlockchainExports(userId, 20);
+      
+      const exportsMetadata = exports.map(exp => ({
+        id: exp.id,
+        network: exp.network,
+        version: exp.version,
+        totalUsers: exp.totalUsers,
+        totalSoulScore: exp.totalSoulScore,
+        totalBalance: exp.totalBalance,
+        exportHash: exp.exportHash,
+        createdAt: exp.createdAt,
+      }));
+      
+      res.json(exportsMetadata);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch exports" });
+    }
+  });
+
+  app.get("/api/blockchain/exports/:id", async (req, res) => {
+    try {
+      const { id } = req.params;
+      const exportRecord = await storage.getBlockchainExport(id);
+      
+      if (!exportRecord) {
+        return res.status(404).json({ error: "Export not found" });
+      }
+      
+      res.json(exportRecord);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch export" });
+    }
+  });
+
   const httpServer = createServer(app);
   return httpServer;
 }
