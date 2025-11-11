@@ -110,8 +110,11 @@ export interface IStorage {
   // IPFS Artifact operations
   createIPFSArtifact(artifact: InsertIPFSArtifact): Promise<IPFSArtifact>;
   getIPFSArtifact(id: string): Promise<IPFSArtifact | undefined>;
+  getIPFSArtifacts(): Promise<IPFSArtifact[]>;
+  getIPFSArtifactByEntity(entityType: string, entityId: string): Promise<IPFSArtifact | undefined>;
   updateIPFSPin(id: string, cid: string): Promise<void>;
   getUnpinnedArtifacts(limit?: number): Promise<IPFSArtifact[]>;
+  getContribution(id: string): Promise<Contribution | undefined>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -484,6 +487,29 @@ export class DatabaseStorage implements IStorage {
       .from(ipfsArtifacts)
       .where(eq(ipfsArtifacts.pinned, false))
       .limit(limit);
+  }
+
+  async getIPFSArtifacts(): Promise<IPFSArtifact[]> {
+    return await db
+      .select()
+      .from(ipfsArtifacts)
+      .orderBy(desc(ipfsArtifacts.createdAt));
+  }
+
+  async getIPFSArtifactByEntity(entityType: string, entityId: string): Promise<IPFSArtifact | undefined> {
+    const [artifact] = await db
+      .select()
+      .from(ipfsArtifacts)
+      .where(and(eq(ipfsArtifacts.entityType, entityType), eq(ipfsArtifacts.entityId, entityId)));
+    return artifact || undefined;
+  }
+
+  async getContribution(id: string): Promise<Contribution | undefined> {
+    const [contribution] = await db
+      .select()
+      .from(contributions)
+      .where(eq(contributions.id, id));
+    return contribution || undefined;
   }
 }
 

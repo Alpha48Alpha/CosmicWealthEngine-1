@@ -13,6 +13,7 @@ import DAO from "@/pages/dao";
 import Profile from "@/pages/profile";
 import ZKSimulation from "@/pages/zk-simulation";
 import BlockchainExport from "@/pages/blockchain-export";
+import IPFSMetadata from "@/pages/ipfs-metadata";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -24,6 +25,7 @@ function Router() {
       <Route path="/dao" component={DAO} />
       <Route path="/zk-simulation" component={ZKSimulation} />
       <Route path="/blockchain-export" component={BlockchainExport} />
+      <Route path="/ipfs-metadata" component={IPFSMetadata} />
       <Route path="/profile" component={Profile} />
       <Route component={NotFound} />
     </Switch>

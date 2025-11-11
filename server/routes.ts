@@ -592,6 +592,77 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // IPFS Metadata endpoints
+  app.post("/api/ipfs/prepare", async (req, res) => {
+    try {
+      const { entityType, entityId } = req.body;
+      await getCurrentUserId();
+
+      const existing = await storage.getIPFSArtifactByEntity(entityType, entityId);
+      if (existing) {
+        return res.json({
+          ...existing,
+          message: "Artifact already exists"
+        });
+      }
+
+      const { prepareIPFSArtifact } = await import("./ipfs-metadata");
+      const { metadata, cid } = await prepareIPFSArtifact(entityType, entityId, storage);
+
+      const artifact = await storage.createIPFSArtifact({
+        entityType,
+        entityId,
+        cid,
+        metadata: JSON.stringify(metadata),
+      });
+
+      res.json({
+        ...artifact,
+        message: "IPFS artifact prepared successfully"
+      });
+    } catch (error: any) {
+      res.status(400).json({ error: error.message });
+    }
+  });
+
+  app.get("/api/ipfs/artifacts", async (req, res) => {
+    try {
+      const artifacts = await storage.getIPFSArtifacts();
+      res.json(artifacts);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch artifacts" });
+    }
+  });
+
+  app.get("/api/ipfs/artifacts/:id", async (req, res) => {
+    try {
+      const { id } = req.params;
+      const artifact = await storage.getIPFSArtifact(id);
+      if (!artifact) {
+        return res.status(404).json({ error: "Artifact not found" });
+      }
+      res.json(artifact);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch artifact" });
+    }
+  });
+
+  app.get("/api/ipfs/artifacts/:id/download", async (req, res) => {
+    try {
+      const { id } = req.params;
+      const artifact = await storage.getIPFSArtifact(id);
+      if (!artifact) {
+        return res.status(404).json({ error: "Artifact not found" });
+      }
+
+      res.setHeader("Content-Type", "application/json");
+      res.setHeader("Content-Disposition", `attachment; filename="ipfs-${artifact.cid}.json"`);
+      res.send(artifact.metadata);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to download artifact" });
+    }
+  });
+
   const httpServer = createServer(app);
   return httpServer;
 }

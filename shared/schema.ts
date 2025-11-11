@@ -170,7 +170,12 @@ export const ipfsArtifacts = pgTable("ipfs_artifacts", {
   pinned: boolean("pinned").notNull().default(false),
   pinnedAt: timestamp("pinned_at"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
-});
+}, (table) => ({
+  entityTypeIdx: index("ipfs_artifacts_entity_type_idx").on(table.entityType),
+  entityIdIdx: index("ipfs_artifacts_entity_id_idx").on(table.entityId),
+  cidIdx: index("ipfs_artifacts_cid_idx").on(table.cid),
+  createdAtIdx: index("ipfs_artifacts_created_at_idx").on(table.createdAt),
+}));
 
 // Zero-knowledge proofs for private soul score verification
 export const zkProofs = pgTable("zk_proofs", {

@@ -1,4 +1,4 @@
-import { Home, Sparkles, RefreshCw, Users, User, Shield, Package } from "lucide-react";
+import { Home, Sparkles, RefreshCw, Users, User, Shield, Package, Database } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import {
   Sidebar,
@@ -42,6 +42,11 @@ const menuItems = [
     title: "Blockchain Export",
     url: "/blockchain-export",
     icon: Package,
+  },
+  {
+    title: "IPFS Metadata",
+    url: "/ipfs-metadata",
+    icon: Database,
   },
   {
     title: "Profile",
