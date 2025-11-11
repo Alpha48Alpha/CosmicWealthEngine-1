@@ -6,6 +6,7 @@ import { calculateSoulScore, getNextRedistributionDate, getDaysUntilRedistributi
 import { analyzeSoulAlignment, predictHappiness } from "./ai";
 import { z } from "zod";
 import { insertContributionSchema, insertDAOProposalSchema, insertDAOVoteSchema } from "@shared/schema";
+import { validateProposalPattern, describeProposal, getExampleProposals, proposalPatternSchema, type ProposalPattern } from "./pattern-grammar";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   
@@ -263,11 +264,85 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Validate proposal pattern before submission
+  app.post("/api/dao/proposals/validate", async (req, res) => {
+    try {
+      const { pattern } = req.body;
+      const validation = validateProposalPattern(pattern);
+      
+      res.json({
+        ...validation,
+        description: validation.parsedPattern ? describeProposal(validation.parsedPattern) : null,
+      });
+    } catch (error) {
+      res.status(500).json({ error: "Validation failed" });
+    }
+  });
+
+  // Get example proposal patterns for documentation
+  app.get("/api/dao/proposals/examples", async (req, res) => {
+    try {
+      const examples = getExampleProposals();
+      res.json({
+        examples: examples.map(pattern => ({
+          pattern,
+          description: describeProposal(pattern),
+          validation: validateProposalPattern(pattern),
+        })),
+      });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch examples" });
+    }
+  });
+
   app.post("/api/dao/proposals", async (req, res) => {
     try {
-      const data = insertDAOProposalSchema.parse(req.body);
-      const proposal = await storage.createProposal(data);
-      res.json(proposal);
+      const userId = await getCurrentUserId();
+      const { title, description, proposalType, targetValue, triggerCondition, votingEndsAt, pattern } = req.body;
+      
+      // Validate proposal pattern if provided
+      if (pattern) {
+        const validation = validateProposalPattern(pattern);
+        if (!validation.valid) {
+          return res.status(400).json({ 
+            error: "Invalid proposal pattern", 
+            validationErrors: validation.errors,
+            validationWarnings: validation.warnings,
+          });
+        }
+        
+        // Store pattern with proposal
+        const data = insertDAOProposalSchema.parse({
+          title,
+          description: description || describeProposal(validation.parsedPattern!),
+          proposalType,
+          targetValue,
+          triggerCondition: pattern ? JSON.stringify(pattern) : triggerCondition,
+          createdBy: userId,
+          votingEndsAt: new Date(votingEndsAt),
+        });
+        
+        const proposal = await storage.createProposal(data);
+        res.json({
+          ...proposal,
+          pattern: validation.parsedPattern,
+          patternDescription: describeProposal(validation.parsedPattern!),
+        });
+      } else {
+        // Legacy proposal creation without pattern
+        const data = insertDAOProposalSchema.parse({
+          title,
+          description,
+          proposalType,
+          targetValue,
+          triggerCondition,
+          createdBy: userId,
+          votingEndsAt: new Date(votingEndsAt),
+        });
+        
+        const proposal = await storage.createProposal(data);
+        res.json(proposal);
+      }
     } catch (error) {
       res.status(400).json({ error: "Invalid proposal data" });
     }

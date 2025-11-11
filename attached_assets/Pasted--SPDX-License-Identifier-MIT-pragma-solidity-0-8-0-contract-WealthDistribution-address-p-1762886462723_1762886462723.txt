@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.0;
+
+contract WealthDistribution {
+    address public owner;
+    mapping(address => uint256) public balances;
+
+    struct Proposal {
+        string description;
+        uint256 voteCount;
+        bool executed;
+    }
+
+    Proposal[] public proposals;
+    mapping(address => bool) public voted;
+
+    modifier onlyOwner() {
+        require(msg.sender == owner, "Only owner can call this function.");
+        _;
+    }
+
+    modifier hasNotVoted() {
+        require(!voted[msg.sender], "You have already voted.");
+        _;
+    }
+
+    event TokensEarned(address indexed user, uint256 amount);
+    event ProposalCreated(uint256 indexed proposalId, string description);
+    event Voted(address indexed voter, uint256 indexed proposalId);
+    event ProposalExecuted(uint256 indexed proposalId);
+
+    constructor() {
+        owner = msg.sender;
+    }
+
+    // Function to earn tokens by participating in the system
+    function earnTokens() public {
+        balances[msg.sender] += 100; // Simple reward mechanism
+        emit TokensEarned(msg.sender, 100);
+    }
+
+    // Create a proposal for the DAO to vote on
+    function createProposal(string memory description) public onlyOwner {
+        proposals.push(Proposal(description, 0, false));
+        emit ProposalCreated(proposals.length - 1, description);
+    }
+
+    // Vote on a proposal
+    function voteOnProposal(uint256 proposalId) public hasNotVoted {
+        require(proposalId < proposals.length, "Invalid proposal ID.");
+        proposals[proposalId].voteCount += 1;
+        voted[msg.sender] = true;
+        emit Voted(msg.sender, proposalId);
+    }
+
+    // Reset votes for all users (typically used after a proposal execution)
+    function resetVotes() public onlyOwner {
+        for (uint256 i = 0; i < proposals.length; i++) {
+            proposals[i].voteCount = 0;
+        }
+
+        // Reset voting status for all users
+        for (uint256 i = 0; i < proposals.length; i++) {
+            voted[msg.sender] = false;
+        }
+    }
+
+    // Execute a proposal if it has a majority of votes
+    function executeProposal(uint256 proposalId) public onlyOwner {
+        require(proposalId < proposals.length, "Invalid proposal ID.");
+        require(!proposals[proposalId].executed, "Proposal already executed.");
+        // Logic for execution can be placed here
+
+        proposals[proposalId].executed = true;
+        emit ProposalExecuted(proposalId);
+    }
+
+    // Withdraw tokens
+    function withdrawTokens(uint256 amount) public {
+        require(balances[msg.sender] >= amount, "Insufficient balance.");
+        balances[msg.sender] -= amount;
+        // Transfer mechanism can be added for real-world use (like ERC20)
+    }
+}

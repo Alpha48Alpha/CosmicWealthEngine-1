@@ -1,0 +1,19 @@
+
+    Research Summary:
+    -----------------
+    This ZIP includes:
+    1. Python codes for generating planetary symbolic and binary-modulated audio signals.
+    2. Binary-Coded Planetary Symbolic Signal (5 Minutes WAV file).
+    
+    All code used was optimized for harmonics and binary modulation targeting neural networks. 
+
+    Credits: Amanda Whatley, 2025. All Rights Reserved.
+
+    Python Code Highlights:
+    ------------------------
+    Below are the Python snippets utilized for encoding planetary symbols and binary modulation:
+
+    [Code]
+    # Include the Python code snippets starting from the beginning of the chat.
+    ...
+    
