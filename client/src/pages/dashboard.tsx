@@ -15,7 +15,10 @@ export default function Dashboard() {
     queryKey: ["/api/pool/stats"],
   });
 
-  const { data: nextRedistribution } = useQuery<{ date: string }>({
+  const { data: nextRedistribution } = useQuery<{ 
+    date: string;
+    cycleProgress: number;
+  }>({
     queryKey: ["/api/redistribution/next"],
   });
 
@@ -131,7 +134,10 @@ export default function Dashboard() {
         </div>
 
         <div>
-          <CosmicCalendar nextRedistribution={nextDate} />
+          <CosmicCalendar 
+            nextRedistribution={nextDate} 
+            cycleProgress={nextRedistribution?.cycleProgress}
+          />
         </div>
       </div>
     </div>

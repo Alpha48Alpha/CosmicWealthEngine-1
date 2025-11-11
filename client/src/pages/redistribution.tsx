@@ -13,7 +13,11 @@ export default function Redistribution() {
     queryKey: ["/api/pool/stats"],
   });
 
-  const { data: nextRedistribution } = useQuery<{ date: string; daysRemaining: number }>({
+  const { data: nextRedistribution } = useQuery<{ 
+    date: string; 
+    daysRemaining: { total: number; days: number; hours: number; minutes: number };
+    cycleProgress: number;
+  }>({
     queryKey: ["/api/redistribution/next"],
   });
 
@@ -36,8 +40,9 @@ export default function Redistribution() {
     { name: "Others", value: Math.max(0, totalScore - userScore), color: "hsl(var(--muted))" },
   ];
 
-  const daysRemaining = nextRedistribution?.daysRemaining || 13;
-  const hoursRemaining = (daysRemaining * 24) % 24;
+  const days = nextRedistribution?.daysRemaining?.days || 13;
+  const hours = nextRedistribution?.daysRemaining?.hours || 0;
+  const cycleProgress = nextRedistribution?.cycleProgress || 0;
 
   return (
     <div className="space-y-8 p-8">
@@ -61,12 +66,12 @@ export default function Redistribution() {
           <CardContent>
             <div className="flex items-baseline gap-2">
               <span className="text-4xl font-bold font-display tabular-nums text-primary" data-testid="text-days-remaining">
-                {daysRemaining}
+                {days}
               </span>
               <span className="text-lg text-muted-foreground">days</span>
             </div>
             <p className="text-sm text-muted-foreground mt-1">
-              {hoursRemaining} hours remaining
+              {hours} hours remaining
             </p>
           </CardContent>
         </Card>
@@ -201,7 +206,7 @@ export default function Redistribution() {
               <RefreshCw className="w-12 h-12 text-muted-foreground/50 mx-auto mb-3" />
               <p className="text-muted-foreground">No redistribution history yet</p>
               <p className="text-sm text-muted-foreground mt-1">
-                The first cycle completes in {daysRemaining} days
+                The first cycle completes in {days} days and {hours} hours
               </p>
             </div>
           ) : (

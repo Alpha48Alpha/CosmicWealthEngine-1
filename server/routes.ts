@@ -62,8 +62,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Contribution endpoints
   app.post("/api/contributions", async (req, res) => {
     try {
-      const data = insertContributionSchema.parse(req.body);
       const userId = "default-user";
+      const data = insertContributionSchema.omit({ userId: true }).parse(req.body);
       
       const contribution = await storage.createContribution({
         ...data,
@@ -160,10 +160,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const lastDate = latest?.executedAt || new Date(Date.now() - 10 * 24 * 60 * 60 * 1000);
       
       const cosmicInfo = getCosmicCalendarInfo(lastDate);
+      const daysRemaining = cosmicInfo.daysUntilRedistribution;
+      const days = Math.floor(daysRemaining);
+      const fractionalDay = daysRemaining - days;
+      const hours = Math.floor(fractionalDay * 24);
+      const minutes = Math.floor((fractionalDay * 24 - hours) * 60);
       
       res.json({
         date: cosmicInfo.nextRedistribution.toISOString(),
-        daysRemaining: cosmicInfo.daysUntilRedistribution,
+        daysRemaining: {
+          total: daysRemaining,
+          days,
+          hours,
+          minutes,
+        },
         moonPhase: cosmicInfo.moonPhase,
         cycleProgress: cosmicInfo.cycleProgress,
       });

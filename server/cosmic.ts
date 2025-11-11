@@ -2,15 +2,16 @@
 
 export function getNextRedistributionDate(lastRedistribution: Date): Date {
   const REDISTRIBUTION_INTERVAL_DAYS = 13.3;
-  const nextDate = new Date(lastRedistribution);
-  nextDate.setDate(nextDate.getDate() + REDISTRIBUTION_INTERVAL_DAYS);
+  const REDISTRIBUTION_INTERVAL_MS = REDISTRIBUTION_INTERVAL_DAYS * 24 * 60 * 60 * 1000;
+  const nextDate = new Date(lastRedistribution.getTime() + REDISTRIBUTION_INTERVAL_MS);
   return nextDate;
 }
 
 export function getDaysUntilRedistribution(nextRedistribution: Date): number {
   const now = new Date();
   const diff = nextRedistribution.getTime() - now.getTime();
-  return Math.max(0, Math.ceil(diff / (1000 * 60 * 60 * 24)));
+  const daysRemaining = diff / (1000 * 60 * 60 * 24);
+  return Math.max(0, daysRemaining);
 }
 
 export function shouldRedistribute(lastRedistribution: Date): boolean {
@@ -51,9 +52,14 @@ export interface CosmicCalendarInfo {
 }
 
 export function getCosmicCalendarInfo(lastRedistribution: Date): CosmicCalendarInfo {
+  const REDISTRIBUTION_INTERVAL_DAYS = 13.3;
   const nextRedistribution = getNextRedistributionDate(lastRedistribution);
   const daysUntil = getDaysUntilRedistribution(nextRedistribution);
-  const cycleProgress = Math.max(0, Math.min(100, ((13.3 - daysUntil) / 13.3) * 100));
+  
+  const now = new Date();
+  const elapsedMs = now.getTime() - lastRedistribution.getTime();
+  const totalCycleMs = REDISTRIBUTION_INTERVAL_DAYS * 24 * 60 * 60 * 1000;
+  const cycleProgress = Math.max(0, Math.min(100, (elapsedMs / totalCycleMs) * 100));
   
   return {
     moonPhase: getMoonPhase(),

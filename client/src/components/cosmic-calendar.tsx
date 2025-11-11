@@ -3,9 +3,10 @@ import { Moon, Calendar } from "lucide-react";
 
 interface CosmicCalendarProps {
   nextRedistribution: Date;
+  cycleProgress?: number;
 }
 
-export function CosmicCalendar({ nextRedistribution }: CosmicCalendarProps) {
+export function CosmicCalendar({ nextRedistribution, cycleProgress }: CosmicCalendarProps) {
   const getMoonPhase = () => {
     const phases = ["New Moon", "Waxing Crescent", "First Quarter", "Waxing Gibbous", "Full Moon", "Waning Gibbous", "Last Quarter", "Waning Crescent"];
     const dayOfMonth = new Date().getDate();
@@ -13,7 +14,9 @@ export function CosmicCalendar({ nextRedistribution }: CosmicCalendarProps) {
     return phases[phaseIndex];
   };
 
-  const daysUntil = Math.ceil((nextRedistribution.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
+  const daysRemaining = (nextRedistribution.getTime() - Date.now()) / (1000 * 60 * 60 * 24);
+  const daysUntil = Math.floor(daysRemaining);
+  const hoursUntil = Math.floor((daysRemaining - daysUntil) * 24);
 
   return (
     <Card className="overflow-hidden" data-testid="card-cosmic-calendar">
@@ -37,17 +40,19 @@ export function CosmicCalendar({ nextRedistribution }: CosmicCalendarProps) {
         <div className="space-y-2">
           <div className="flex justify-between items-baseline">
             <span className="text-sm text-muted-foreground">Next Redistribution</span>
-            <span className="text-2xl font-bold font-display tabular-nums text-primary" data-testid="text-days-until">
-              {daysUntil}
-            </span>
+            <div className="text-right">
+              <div className="text-2xl font-bold font-display tabular-nums text-primary" data-testid="text-days-until">
+                {daysUntil}<span className="text-lg">d</span> {hoursUntil}<span className="text-lg">h</span>
+              </div>
+            </div>
           </div>
-          <p className="text-xs text-muted-foreground">days remaining in cosmic cycle</p>
+          <p className="text-xs text-muted-foreground">remaining in cosmic cycle (13.3 days)</p>
         </div>
 
         <div className="relative h-2 bg-muted rounded-full overflow-hidden">
           <div 
             className="absolute inset-y-0 left-0 bg-gradient-to-r from-primary to-chart-2 rounded-full transition-all duration-500"
-            style={{ width: `${Math.max(5, 100 - (daysUntil / 13.3) * 100)}%` }}
+            style={{ width: `${Math.max(5, cycleProgress || 0)}%` }}
           />
         </div>
       </CardContent>
