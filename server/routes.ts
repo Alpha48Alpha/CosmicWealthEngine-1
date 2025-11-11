@@ -1,15 +1,353 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
+import { calculateSoulScore, getNextRedistributionDate, getDaysUntilRedistribution, getCosmicCalendarInfo } from "./cosmic";
+import { analyzeSoulAlignment, predictHappiness } from "./ai";
+import { z } from "zod";
+import { insertContributionSchema, insertDAOProposalSchema, insertDAOVoteSchema } from "@shared/schema";
 
 export async function registerRoutes(app: Express): Promise<Server> {
-  // put application routes here
-  // prefix all routes with /api
+  
+  // User endpoints
+  app.get("/api/user/me", async (req, res) => {
+    try {
+      const user = await storage.getUser("default-user");
+      if (!user) {
+        return res.status(404).json({ error: "User not found" });
+      }
+      res.json(user);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch user" });
+    }
+  });
 
-  // use storage to perform CRUD operations on the storage interface
-  // e.g. storage.insertUser(user) or storage.getUserByUsername(username)
+  app.get("/api/user/stats", async (req, res) => {
+    try {
+      const userId = "default-user";
+      const user = await storage.getUser(userId);
+      const contributions = await storage.getUserContributions(userId);
+      const allUsers = await storage.getAllUsers();
+      
+      const sortedUsers = allUsers.sort((a, b) => b.soulScore - a.soulScore);
+      const rank = sortedUsers.findIndex(u => u.id === userId) + 1;
+      
+      res.json({
+        totalContributions: contributions.length,
+        totalEarned: user?.balance || 0,
+        rank,
+        totalUsers: allUsers.length,
+      });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch stats" });
+    }
+  });
+
+  app.post("/api/user/withdraw", async (req, res) => {
+    try {
+      const { amount } = req.body;
+      const userId = "default-user";
+      const user = await storage.getUser(userId);
+      
+      if (!user || amount > user.balance) {
+        return res.status(400).json({ error: "Insufficient balance" });
+      }
+      
+      await storage.updateUserBalance(userId, user.balance - amount);
+      res.json({ success: true, newBalance: user.balance - amount });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to process withdrawal" });
+    }
+  });
+
+  // Contribution endpoints
+  app.post("/api/contributions", async (req, res) => {
+    try {
+      const data = insertContributionSchema.parse(req.body);
+      const userId = "default-user";
+      
+      const contribution = await storage.createContribution({
+        ...data,
+        userId,
+      });
+      
+      const user = await storage.getUser(userId);
+      if (user) {
+        const newContribution = user.spiritualContribution + data.symbolicValue;
+        const newSoulScore = calculateSoulScore(newContribution);
+        await storage.updateUserSoulScore(userId, newSoulScore, newContribution);
+      }
+      
+      res.json(contribution);
+    } catch (error) {
+      res.status(400).json({ error: "Invalid contribution data" });
+    }
+  });
+
+  app.get("/api/contributions", async (req, res) => {
+    try {
+      const userId = "default-user";
+      const contributions = await storage.getUserContributions(userId);
+      res.json(contributions);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch contributions" });
+    }
+  });
+
+  app.get("/api/contributions/ai-analysis", async (req, res) => {
+    try {
+      const userId = "default-user";
+      const user = await storage.getUser(userId);
+      const contributions = await storage.getUserContributions(userId);
+      
+      if (!user) {
+        return res.status(404).json({ error: "User not found" });
+      }
+      
+      const recentContributions = contributions.slice(0, 5);
+      const analysis = await analyzeSoulAlignment(
+        recentContributions,
+        user.soulScore,
+        user.happinessScore || 50
+      );
+      
+      res.json(analysis);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to analyze soul alignment" });
+    }
+  });
+
+  // Pool endpoints
+  app.get("/api/pool/stats", async (req, res) => {
+    try {
+      const totalPool = await storage.getTotalPool();
+      const allUsers = await storage.getAllUsers();
+      const totalSoulScore = allUsers.reduce((sum, u) => sum + u.soulScore, 0);
+      
+      res.json({
+        totalPool,
+        totalSoulScore,
+        userCount: allUsers.length,
+      });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch pool stats" });
+    }
+  });
+
+  app.post("/api/pool/contribute", async (req, res) => {
+    try {
+      const { amount } = req.body;
+      const userId = "default-user";
+      
+      if (!amount || amount <= 0) {
+        return res.status(400).json({ error: "Invalid amount" });
+      }
+      
+      const contribution = await storage.createPoolContribution({
+        userId,
+        amount,
+      });
+      
+      res.json(contribution);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to contribute to pool" });
+    }
+  });
+
+  // Redistribution endpoints
+  app.get("/api/redistribution/next", async (req, res) => {
+    try {
+      const latest = await storage.getLatestRedistribution();
+      const lastDate = latest?.executedAt || new Date(Date.now() - 10 * 24 * 60 * 60 * 1000);
+      
+      const cosmicInfo = getCosmicCalendarInfo(lastDate);
+      
+      res.json({
+        date: cosmicInfo.nextRedistribution.toISOString(),
+        daysRemaining: cosmicInfo.daysUntilRedistribution,
+        moonPhase: cosmicInfo.moonPhase,
+        cycleProgress: cosmicInfo.cycleProgress,
+      });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch next redistribution" });
+    }
+  });
+
+  app.get("/api/redistribution/rankings", async (req, res) => {
+    try {
+      const allUsers = await storage.getAllUsers();
+      const totalPool = await storage.getTotalPool();
+      const totalSoulScore = allUsers.reduce((sum, u) => sum + u.soulScore, 0);
+      
+      const rankings = allUsers
+        .map(user => ({
+          username: user.username,
+          soulScore: user.soulScore,
+          projectedPayout: totalSoulScore > 0 ? (user.soulScore / totalSoulScore) * totalPool : 0,
+        }))
+        .sort((a, b) => b.soulScore - a.soulScore);
+      
+      res.json(rankings);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch rankings" });
+    }
+  });
+
+  app.get("/api/redistribution/history", async (req, res) => {
+    try {
+      const history = await storage.getRedistributionHistory(10);
+      res.json(history);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch history" });
+    }
+  });
+
+  app.post("/api/redistribution/execute", async (req, res) => {
+    try {
+      const allUsers = await storage.getAllUsers();
+      const totalPool = await storage.getTotalPool();
+      const totalSoulScore = allUsers.reduce((sum, u) => sum + u.soulScore, 0);
+      
+      if (totalSoulScore === 0) {
+        return res.status(400).json({ error: "No soul score data" });
+      }
+      
+      const latest = await storage.getLatestRedistribution();
+      const cycleNumber = (latest?.cycleNumber || 0) + 1;
+      
+      const redistribution = await storage.createRedistribution({
+        cycleNumber,
+        totalPool,
+        totalSoulScore,
+        executedAt: new Date(),
+        nextRedistribution: getNextRedistributionDate(new Date()),
+      });
+      
+      for (const user of allUsers) {
+        const payout = (user.soulScore / totalSoulScore) * totalPool;
+        
+        await storage.createRedistributionPayout({
+          redistributionId: redistribution.id,
+          userId: user.id,
+          soulScore: user.soulScore,
+          payout,
+        });
+        
+        await storage.updateUserBalance(user.id, user.balance + payout);
+      }
+      
+      res.json(redistribution);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to execute redistribution" });
+    }
+  });
+
+  // DAO endpoints
+  app.get("/api/dao/proposals", async (req, res) => {
+    try {
+      const proposals = await storage.getAllProposals();
+      res.json(proposals);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch proposals" });
+    }
+  });
+
+  app.post("/api/dao/proposals", async (req, res) => {
+    try {
+      const data = insertDAOProposalSchema.parse(req.body);
+      const proposal = await storage.createProposal(data);
+      res.json(proposal);
+    } catch (error) {
+      res.status(400).json({ error: "Invalid proposal data" });
+    }
+  });
+
+  app.get("/api/dao/voting-power", async (req, res) => {
+    try {
+      const userId = "default-user";
+      const user = await storage.getUser(userId);
+      const allUsers = await storage.getAllUsers();
+      const totalSoulScore = allUsers.reduce((sum, u) => sum + u.soulScore, 0);
+      
+      const weight = user?.soulScore || 29;
+      const percentage = totalSoulScore > 0 ? (weight / totalSoulScore) * 100 : 0;
+      
+      res.json({ weight, percentage });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch voting power" });
+    }
+  });
+
+  app.post("/api/dao/vote", async (req, res) => {
+    try {
+      const { proposalId, support } = req.body;
+      const userId = "default-user";
+      
+      const existingVote = await storage.getUserVote(proposalId, userId);
+      if (existingVote) {
+        return res.status(400).json({ error: "Already voted on this proposal" });
+      }
+      
+      const user = await storage.getUser(userId);
+      if (!user) {
+        return res.status(404).json({ error: "User not found" });
+      }
+      
+      const vote = await storage.createVote({
+        proposalId,
+        userId,
+        voteWeight: user.soulScore,
+        support: Boolean(support),
+      });
+      
+      res.json(vote);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to record vote" });
+    }
+  });
+
+  // Activity feed
+  app.get("/api/activity/recent", async (req, res) => {
+    try {
+      const userId = "default-user";
+      const contributions = await storage.getUserContributions(userId);
+      
+      const activity = contributions.slice(0, 5).map(c => ({
+        description: `${c.type.replace('_', ' ')} contribution`,
+        timestamp: c.timestamp,
+        value: (c.symbolicValue * 40).toFixed(1),
+      }));
+      
+      res.json(activity);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch activity" });
+    }
+  });
+
+  // Happiness prediction
+  app.get("/api/happiness/predict", async (req, res) => {
+    try {
+      const userId = "default-user";
+      const user = await storage.getUser(userId);
+      const contributions = await storage.getUserContributions(userId);
+      
+      if (!user) {
+        return res.status(404).json({ error: "User not found" });
+      }
+      
+      const predicted = await predictHappiness(
+        user.soulScore,
+        contributions.length,
+        user.balance
+      );
+      
+      await storage.updateUserHappiness(userId, predicted);
+      
+      res.json({ happiness: predicted });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to predict happiness" });
+    }
+  });
 
   const httpServer = createServer(app);
-
   return httpServer;
 }
