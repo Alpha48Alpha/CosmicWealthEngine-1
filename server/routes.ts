@@ -62,6 +62,56 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Blockchain Withdrawal endpoints
+  app.post("/api/withdrawals/initiate", async (req, res) => {
+    try {
+      const { amount, recipientAddress, network } = req.body;
+      const userId = await getCurrentUserId();
+      const user = await storage.getUser(userId);
+      
+      if (!user || amount > user.balance) {
+        return res.status(400).json({ error: "Insufficient balance" });
+      }
+      
+      const withdrawal = await storage.createWithdrawalHistory({
+        userId,
+        amount,
+        recipientAddress,
+        network,
+        status: "pending",
+      });
+      
+      await storage.updateUserBalance(userId, user.balance - amount);
+      
+      res.json({ withdrawal });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to initiate withdrawal" });
+    }
+  });
+
+  app.post("/api/withdrawals/:id/confirm", async (req, res) => {
+    try {
+      const { id } = req.params;
+      const { txHash, status } = req.body;
+      
+      await storage.updateWithdrawalStatus(id, status, txHash);
+      
+      res.json({ success: true });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to confirm withdrawal" });
+    }
+  });
+
+  app.get("/api/withdrawals/history", async (req, res) => {
+    try {
+      const userId = await getCurrentUserId();
+      const history = await storage.getWithdrawalHistory(userId);
+      res.json(history);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch withdrawal history" });
+    }
+  });
+
   // Contribution endpoints
   app.post("/api/contributions", async (req, res) => {
     try {

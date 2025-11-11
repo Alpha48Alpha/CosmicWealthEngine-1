@@ -1,4 +1,4 @@
-import { Home, Sparkles, RefreshCw, Users, User, Shield, Package, Database } from "lucide-react";
+import { Home, Sparkles, RefreshCw, Users, User, Shield, Package, Database, History } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import {
   Sidebar,
@@ -47,6 +47,11 @@ const menuItems = [
     title: "IPFS Metadata",
     url: "/ipfs-metadata",
     icon: Database,
+  },
+  {
+    title: "Withdrawal History",
+    url: "/withdrawal-history",
+    icon: History,
   },
   {
     title: "Profile",

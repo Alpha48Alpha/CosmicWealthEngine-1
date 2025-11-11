@@ -23,6 +23,8 @@ import {
   type InsertIPFSArtifact,
   type ZKProof,
   type InsertZKProof,
+  type WithdrawalHistory,
+  type InsertWithdrawalHistory,
   users,
   contributions,
   redistributions,
@@ -36,6 +38,7 @@ import {
   blockchainExports,
   ipfsArtifacts,
   zkProofs,
+  withdrawalHistory,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc, and, sql } from "drizzle-orm";
@@ -115,6 +118,11 @@ export interface IStorage {
   updateIPFSPin(id: string, cid: string): Promise<void>;
   getUnpinnedArtifacts(limit?: number): Promise<IPFSArtifact[]>;
   getContribution(id: string): Promise<Contribution | undefined>;
+
+  // Withdrawal History operations
+  createWithdrawalHistory(data: InsertWithdrawalHistory): Promise<WithdrawalHistory>;
+  getWithdrawalHistory(userId: string): Promise<WithdrawalHistory[]>;
+  updateWithdrawalStatus(id: string, status: string, txHash?: string): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -510,6 +518,39 @@ export class DatabaseStorage implements IStorage {
       .from(contributions)
       .where(eq(contributions.id, id));
     return contribution || undefined;
+  }
+
+  // Withdrawal History operations
+  async createWithdrawalHistory(data: InsertWithdrawalHistory): Promise<WithdrawalHistory> {
+    const [created] = await db.insert(withdrawalHistory).values(data).returning();
+    return created;
+  }
+
+  async getWithdrawalHistory(userId: string): Promise<WithdrawalHistory[]> {
+    return await db
+      .select()
+      .from(withdrawalHistory)
+      .where(eq(withdrawalHistory.userId, userId))
+      .orderBy(desc(withdrawalHistory.createdAt));
+  }
+
+  async updateWithdrawalStatus(id: string, status: string, txHash?: string): Promise<void> {
+    const updateData: any = {
+      status,
+    };
+    
+    if (txHash) {
+      updateData.txHash = txHash;
+    }
+    
+    if (status === "confirmed") {
+      updateData.confirmedAt = new Date();
+    }
+    
+    await db
+      .update(withdrawalHistory)
+      .set(updateData)
+      .where(eq(withdrawalHistory.id, id));
   }
 }
 

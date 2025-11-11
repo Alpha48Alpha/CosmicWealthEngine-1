@@ -192,6 +192,23 @@ export const zkProofs = pgTable("zk_proofs", {
   createdAtIdx: index("zk_proofs_created_at_idx").on(table.createdAt),
 }));
 
+// Withdrawal history for blockchain withdrawals
+export const withdrawalHistory = pgTable("withdrawal_history", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  amount: real("amount").notNull(),
+  recipientAddress: text("recipient_address").notNull(),
+  network: text("network").notNull(),
+  txHash: text("tx_hash"),
+  status: text("status").notNull().default("pending"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  confirmedAt: timestamp("confirmed_at"),
+}, (table) => ({
+  userIdIdx: index("withdrawal_history_user_id_idx").on(table.userId),
+  statusIdx: index("withdrawal_history_status_idx").on(table.status),
+  createdAtIdx: index("withdrawal_history_created_at_idx").on(table.createdAt),
+}));
+
 export const insertUserSchema = createInsertSchema(users).pick({
   username: true,
   password: true,
@@ -256,6 +273,12 @@ export const insertZKProofSchema = createInsertSchema(zkProofs).omit({
   verified: true,
 });
 
+export const insertWithdrawalHistorySchema = createInsertSchema(withdrawalHistory).omit({
+  id: true,
+  createdAt: true,
+  confirmedAt: true,
+});
+
 export type InsertUser = z.infer<typeof insertUserSchema>;
 export type User = typeof users.$inferSelect;
 export type Contribution = typeof contributions.$inferSelect;
@@ -280,3 +303,5 @@ export type IPFSArtifact = typeof ipfsArtifacts.$inferSelect;
 export type InsertIPFSArtifact = z.infer<typeof insertIPFSArtifactSchema>;
 export type ZKProof = typeof zkProofs.$inferSelect;
 export type InsertZKProof = z.infer<typeof insertZKProofSchema>;
+export type WithdrawalHistory = typeof withdrawalHistory.$inferSelect;
+export type InsertWithdrawalHistory = z.infer<typeof insertWithdrawalHistorySchema>;
