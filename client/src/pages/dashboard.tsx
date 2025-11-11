@@ -3,10 +3,19 @@ import { StatCard } from "@/components/stat-card";
 import { SoulScoreMeter } from "@/components/soul-score-meter";
 import { CosmicCalendar } from "@/components/cosmic-calendar";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Coins, Sparkles, Users, TrendingUp } from "lucide-react";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Coins, Sparkles, Users, TrendingUp, Maximize2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { RedistributionCycle } from "@/components/visualizations/redistribution-cycle";
+import { EnergyFlow } from "@/components/visualizations/energy-flow";
+import { ContributionPulse } from "@/components/visualizations/contribution-pulse";
+import { CosmicBackground } from "@/components/visualizations/cosmic-background";
+import { useState } from "react";
 import type { User, Redistribution } from "@shared/schema";
 
 export default function Dashboard() {
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  
   const { data: user, isLoading: userLoading } = useQuery<User>({
     queryKey: ["/api/user/me"],
   });
@@ -39,8 +48,42 @@ export default function Dashboard() {
 
   const nextDate = nextRedistribution?.date ? new Date(nextRedistribution.date) : new Date(Date.now() + 13.3 * 24 * 60 * 60 * 1000);
 
+  if (isFullscreen) {
+    return (
+      <div className="fixed inset-0 z-50 bg-background p-8 overflow-auto" data-testid="div-fullscreen-view">
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => setIsFullscreen(false)}
+          className="mb-4"
+          data-testid="button-exit-fullscreen"
+        >
+          Exit Fullscreen
+        </Button>
+        <Tabs defaultValue="cycle" className="w-full">
+          <TabsList className="grid w-full max-w-md mx-auto grid-cols-3 mb-6">
+            <TabsTrigger value="cycle" data-testid="tab-cycle-fullscreen">Cycle</TabsTrigger>
+            <TabsTrigger value="flow" data-testid="tab-flow-fullscreen">Flow</TabsTrigger>
+            <TabsTrigger value="pulse" data-testid="tab-pulse-fullscreen">Pulse</TabsTrigger>
+          </TabsList>
+          <TabsContent value="cycle">
+            <RedistributionCycle />
+          </TabsContent>
+          <TabsContent value="flow">
+            <EnergyFlow />
+          </TabsContent>
+          <TabsContent value="pulse">
+            <ContributionPulse />
+          </TabsContent>
+        </Tabs>
+      </div>
+    );
+  }
+
   return (
-    <div className="space-y-8 p-8">
+    <>
+      <CosmicBackground enabled={true} particleCount={30} />
+      <div className="space-y-8 p-8 relative z-10">
       <div>
         <h1 className="text-4xl font-bold font-display text-foreground mb-2" data-testid="heading-dashboard">
           Cosmic Dashboard
@@ -140,6 +183,56 @@ export default function Dashboard() {
           />
         </div>
       </div>
-    </div>
+
+      <div className="space-y-6">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-2xl font-bold font-display text-foreground" data-testid="heading-energy-dynamics">
+              Cosmic Energy Dynamics
+            </h2>
+            <p className="text-muted-foreground text-sm">
+              Real-time visualization of redistribution cycles and token flows
+            </p>
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setIsFullscreen(true)}
+            data-testid="button-fullscreen"
+            className="flex items-center gap-2"
+          >
+            <Maximize2 className="w-4 h-4" />
+            Fullscreen
+          </Button>
+        </div>
+
+        <Tabs defaultValue="cycle" className="w-full" data-testid="tabs-energy-dynamics">
+          <TabsList className="grid w-full max-w-md grid-cols-3">
+            <TabsTrigger value="cycle" data-testid="tab-cycle">
+              Redistribution Cycle
+            </TabsTrigger>
+            <TabsTrigger value="flow" data-testid="tab-flow">
+              Energy Flow
+            </TabsTrigger>
+            <TabsTrigger value="pulse" data-testid="tab-pulse">
+              Contribution Pulse
+            </TabsTrigger>
+          </TabsList>
+
+          <div className="mt-6">
+            <TabsContent value="cycle" className="mt-0">
+              <RedistributionCycle />
+            </TabsContent>
+            <TabsContent value="flow" className="mt-0">
+              <EnergyFlow />
+            </TabsContent>
+            <TabsContent value="pulse" className="mt-0">
+              <ContributionPulse />
+            </TabsContent>
+          </div>
+        </Tabs>
+      </div>
+      </div>
+    </>
   );
 }
