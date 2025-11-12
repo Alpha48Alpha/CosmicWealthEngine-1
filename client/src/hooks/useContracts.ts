@@ -16,12 +16,18 @@ export function useMetaTronContracts() {
   
   const contracts = chainId ? getContractAddresses(chainId) : getContractAddresses(11155111);
 
+  // Check if contracts are deployed (not zero addresses)
+  const isDeployed = (addr: string) => !!addr && addr !== "0x0000000000000000000000000000000000000000";
+
   // Read soul score
   const { data: soulScore } = useReadContract({
     address: contracts.token as `0x${string}`,
     abi: METATRON_TOKEN_ABI,
     functionName: 'soulScores',
     args: address ? [address] : undefined,
+    query: {
+      enabled: !!address && isDeployed(contracts.token),
+    },
   });
 
   // Read MTN balance
@@ -30,6 +36,9 @@ export function useMetaTronContracts() {
     abi: METATRON_TOKEN_ABI,
     functionName: 'balanceOf',
     args: address ? [address] : undefined,
+    query: {
+      enabled: !!address && isDeployed(contracts.token),
+    },
   });
 
   // Read current pool info
@@ -37,6 +46,9 @@ export function useMetaTronContracts() {
     address: contracts.redistribution as `0x${string}`,
     abi: WEALTH_REDISTRIBUTION_ABI,
     functionName: 'currentPool',
+    query: {
+      enabled: isDeployed(contracts.redistribution),
+    },
   });
 
   // Read time until next cycle
@@ -44,6 +56,9 @@ export function useMetaTronContracts() {
     address: contracts.redistribution as `0x${string}`,
     abi: WEALTH_REDISTRIBUTION_ABI,
     functionName: 'timeUntilNextCycle',
+    query: {
+      enabled: isDeployed(contracts.redistribution),
+    },
   });
 
   // Read cycle number
@@ -51,6 +66,9 @@ export function useMetaTronContracts() {
     address: contracts.redistribution as `0x${string}`,
     abi: WEALTH_REDISTRIBUTION_ABI,
     functionName: 'cycleNumber',
+    query: {
+      enabled: isDeployed(contracts.redistribution),
+    },
   });
 
   // Deposit to pool
@@ -185,10 +203,14 @@ export function useMetaTronContracts() {
     // Read data
     soulScore: soulScore ? Number(soulScore) : 0,
     mtnBalance: mtnBalance ? formatEther(mtnBalance as bigint) : "0",
-    poolInfo: poolInfo ? {
-      totalAmount: formatEther(poolInfo[0]),
+    poolInfo: poolInfo && Array.isArray(poolInfo) ? {
+      totalAmount: formatEther(poolInfo[0] as bigint),
       totalSoulScore: Number(poolInfo[1]),
       participantCount: Number(poolInfo[2]),
+    } : poolInfo && typeof poolInfo === 'object' ? {
+      totalAmount: formatEther((poolInfo as any).totalAmount || BigInt(0)),
+      totalSoulScore: Number((poolInfo as any).totalSoulScore || 0),
+      participantCount: Number((poolInfo as any).participantCount || 0),
     } : null,
     timeUntilNext: timeUntilNext ? Number(timeUntilNext) : 0,
     cycleNumber: cycleNumber ? Number(cycleNumber) : 1,
