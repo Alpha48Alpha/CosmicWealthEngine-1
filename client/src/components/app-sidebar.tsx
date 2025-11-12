@@ -1,4 +1,4 @@
-import { Home, Sparkles, RefreshCw, Users, User, Shield, Package, Database, History, TrendingUp, Wallet, LogOut } from "lucide-react";
+import { Home, Sparkles, RefreshCw, Users, User, Shield, Package, Database, History, TrendingUp, Wallet, Zap, LogOut } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import {
@@ -33,6 +33,11 @@ const menuItems = [
     title: "DAO Governance",
     url: "/dao",
     icon: Users,
+  },
+  {
+    title: "Treasury",
+    url: "/treasury",
+    icon: Zap,
   },
   {
     title: "Deposits",

@@ -8,6 +8,7 @@ import { analyzeSoulAlignment, predictHappiness } from "./ai";
 import { z } from "zod";
 import { insertContributionSchema, insertDAOProposalSchema, insertDAOVoteSchema } from "@shared/schema";
 import { validateProposalPattern, describeProposal, getExampleProposals, proposalPatternSchema, type ProposalPattern } from "./pattern-grammar";
+import { treasuryRouter } from "./treasury-automation";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   
@@ -1047,6 +1048,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Mount treasury router
+  app.use(treasuryRouter);
+  
   const httpServer = createServer(app);
   return httpServer;
 }
