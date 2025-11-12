@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { StatCard } from "@/components/stat-card";
 import { SoulScoreMeter } from "@/components/soul-score-meter";
 import { CosmicCalendar } from "@/components/cosmic-calendar";
+import { CosmicQuote } from "@/components/cosmic-quote";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Coins, Sparkles, Users, TrendingUp, Maximize2 } from "lucide-react";
@@ -92,6 +93,13 @@ export default function Dashboard() {
           Track your soul alignment and redistribution cycles
         </p>
       </div>
+
+      {/* Featured Quote */}
+      <CosmicQuote 
+        quote="MetaTron rewards coherence."
+        variant="hero"
+        showAnimation={true}
+      />
 
       <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
         <StatCard

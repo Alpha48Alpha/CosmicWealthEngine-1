@@ -11,6 +11,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { ProtectedRoute } from "@/components/protected-route";
 import Login from "@/pages/login";
 import Dashboard from "@/pages/dashboard";
+import Story from "@/pages/story";
 import SoulOracle from "@/pages/soul-oracle";
 import Redistribution from "@/pages/redistribution";
 import DAO from "@/pages/dao";
@@ -37,6 +38,8 @@ function Router() {
       <Route path="/">
         {user ? <Dashboard /> : <Login />}
       </Route>
+      {/* Story route - accessible to all */}
+      <Route path="/story" component={Story} />
       {/* Protected routes */}
       <Route path="/soul-oracle">
         <ProtectedRoute><SoulOracle /></ProtectedRoute>
