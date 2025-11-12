@@ -20,6 +20,7 @@ import BlockchainExport from "@/pages/blockchain-export";
 import IPFSMetadata from "@/pages/ipfs-metadata";
 import WithdrawalHistory from "@/pages/withdrawal-history";
 import TokenValue from "@/pages/token-value";
+import Deposits from "@/pages/deposits";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -59,6 +60,9 @@ function Router() {
       </Route>
       <Route path="/token-value">
         <ProtectedRoute><TokenValue /></ProtectedRoute>
+      </Route>
+      <Route path="/deposits">
+        <ProtectedRoute><Deposits /></ProtectedRoute>
       </Route>
       <Route path="/profile">
         <ProtectedRoute><Profile /></ProtectedRoute>

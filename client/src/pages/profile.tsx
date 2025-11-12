@@ -253,25 +253,33 @@ export default function Profile() {
                 <code className="text-sm font-mono break-all block mb-3" data-testid="text-deposit-address">
                   {DEPOSIT_ADDRESS}
                 </code>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => copyToClipboard(DEPOSIT_ADDRESS)}
-                  className="w-full"
-                  data-testid="button-copy-deposit-address"
-                >
-                  {copiedAddress ? (
-                    <>
-                      <Check className="w-4 h-4 mr-2" />
-                      Copied!
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-4 h-4 mr-2" />
-                      Copy Address
-                    </>
-                  )}
-                </Button>
+                <div className="flex gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => copyToClipboard(DEPOSIT_ADDRESS)}
+                    className="flex-1"
+                    data-testid="button-copy-deposit-address"
+                  >
+                    {copiedAddress ? (
+                      <>
+                        <Check className="w-4 h-4 mr-2" />
+                        Copied!
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-4 h-4 mr-2" />
+                        Copy Address
+                      </>
+                    )}
+                  </Button>
+                  <Link href="/deposits">
+                    <Button size="sm" className="flex-1">
+                      <TrendingUp className="w-4 h-4 mr-2" />
+                      View Deposits
+                    </Button>
+                  </Link>
+                </div>
               </div>
               <p className="text-xs text-muted-foreground">
                 Note: This address is for receiving deposits on any EVM-compatible chain. Make sure to deploy the smart contract first.

@@ -215,6 +215,95 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Deposit endpoints
+  app.post("/api/deposits/create", async (req, res) => {
+    try {
+      const userId = await getCurrentUserId(req);
+      if (!userId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
+      
+      const { amount, fromAddress, network, txHash } = req.body;
+      
+      // Create deposit record
+      const deposit = await storage.createDeposit({
+        userId,
+        amount,
+        fromAddress,
+        toAddress: "0xc26a7d2f64fcd3b7972cb926fe556ed3d71c8d4f",
+        network: network || "ethereum",
+        txHash,
+        status: txHash ? "confirmed" : "pending",
+        creditedToBalance: false,
+      });
+      
+      res.json({ 
+        deposit,
+        message: `Deposit of ${amount} MTN recorded. ${txHash ? 'Balance credited!' : 'Awaiting confirmation.'}`
+      });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to create deposit" });
+    }
+  });
+
+  app.get("/api/deposits", async (req, res) => {
+    try {
+      const userId = await getCurrentUserId(req);
+      if (!userId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
+      
+      const deposits = await storage.getDeposits(userId);
+      const total = await storage.getTotalDeposited(userId);
+      
+      res.json({ deposits, totalDeposited: total });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch deposits" });
+    }
+  });
+
+  app.post("/api/deposits/:id/confirm", async (req, res) => {
+    try {
+      const userId = await getCurrentUserId(req);
+      if (!userId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
+      
+      const { id } = req.params;
+      const { txHash } = req.body;
+      
+      await storage.updateDepositStatus(id, "confirmed", txHash);
+      
+      res.json({ success: true, message: "Deposit confirmed and balance credited" });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to confirm deposit" });
+    }
+  });
+
+  app.get("/api/deposits/stats", async (req, res) => {
+    try {
+      const userId = await getCurrentUserId(req);
+      if (!userId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
+      
+      const deposits = await storage.getDeposits(userId);
+      const totalDeposited = await storage.getTotalDeposited(userId);
+      const pending = deposits.filter(d => d.status === "pending").length;
+      const confirmed = deposits.filter(d => d.status === "confirmed").length;
+      
+      res.json({
+        totalDeposited,
+        totalDeposits: deposits.length,
+        pending,
+        confirmed,
+        depositAddress: "0xc26a7d2f64fcd3b7972cb926fe556ed3d71c8d4f",
+      });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch deposit stats" });
+    }
+  });
+
   // Contribution endpoints
   app.post("/api/contributions", async (req, res) => {
     try {

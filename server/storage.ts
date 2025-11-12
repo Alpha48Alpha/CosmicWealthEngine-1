@@ -25,6 +25,8 @@ import {
   type InsertZKProof,
   type WithdrawalHistory,
   type InsertWithdrawalHistory,
+  type Deposit,
+  type InsertDeposit,
   users,
   contributions,
   redistributions,
@@ -39,6 +41,7 @@ import {
   ipfsArtifacts,
   zkProofs,
   withdrawalHistory,
+  deposits,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc, and, sql } from "drizzle-orm";
@@ -123,6 +126,13 @@ export interface IStorage {
   createWithdrawalHistory(data: InsertWithdrawalHistory): Promise<WithdrawalHistory>;
   getWithdrawalHistory(userId: string): Promise<WithdrawalHistory[]>;
   updateWithdrawalStatus(id: string, status: string, txHash?: string): Promise<void>;
+  
+  // Deposits
+  createDeposit(data: InsertDeposit): Promise<Deposit>;
+  getDeposits(userId: string): Promise<Deposit[]>;
+  getAllDeposits(): Promise<Deposit[]>;
+  updateDepositStatus(id: string, status: string, txHash?: string): Promise<void>;
+  getTotalDeposited(userId: string): Promise<number>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -551,6 +561,66 @@ export class DatabaseStorage implements IStorage {
       .update(withdrawalHistory)
       .set(updateData)
       .where(eq(withdrawalHistory.id, id));
+  }
+  
+  // Deposit operations
+  async createDeposit(data: InsertDeposit): Promise<Deposit> {
+    const [deposit] = await db.insert(deposits).values(data).returning();
+    
+    // Auto-credit to user balance if confirmed
+    if (data.status === "confirmed" && !data.creditedToBalance) {
+      const user = await this.getUser(data.userId);
+      if (user) {
+        await this.updateUserBalance(data.userId, user.balance + data.amount);
+        await db.update(deposits)
+          .set({ creditedToBalance: true })
+          .where(eq(deposits.id, deposit.id));
+      }
+    }
+    
+    return deposit;
+  }
+  
+  async getDeposits(userId: string): Promise<Deposit[]> {
+    return db.select().from(deposits)
+      .where(eq(deposits.userId, userId))
+      .orderBy(desc(deposits.createdAt));
+  }
+  
+  async getAllDeposits(): Promise<Deposit[]> {
+    return db.select().from(deposits)
+      .orderBy(desc(deposits.createdAt));
+  }
+  
+  async updateDepositStatus(id: string, status: string, txHash?: string): Promise<void> {
+    const updateData: any = { status };
+    if (txHash) updateData.txHash = txHash;
+    if (status === "confirmed") {
+      updateData.confirmedAt = new Date();
+      
+      // Auto-credit balance
+      const [deposit] = await db.select().from(deposits).where(eq(deposits.id, id));
+      if (deposit && !deposit.creditedToBalance) {
+        const user = await this.getUser(deposit.userId);
+        if (user) {
+          await this.updateUserBalance(deposit.userId, user.balance + deposit.amount);
+          updateData.creditedToBalance = true;
+        }
+      }
+    }
+    
+    await db.update(deposits).set(updateData).where(eq(deposits.id, id));
+  }
+  
+  async getTotalDeposited(userId: string): Promise<number> {
+    const result = await db.select({
+      total: sql<number>`COALESCE(SUM(${deposits.amount}), 0)::real`
+    }).from(deposits)
+      .where(and(
+        eq(deposits.userId, userId),
+        eq(deposits.status, "confirmed")
+      ));
+    return result[0]?.total || 0;
   }
 }
 

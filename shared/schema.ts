@@ -209,6 +209,25 @@ export const withdrawalHistory = pgTable("withdrawal_history", {
   createdAtIdx: index("withdrawal_history_created_at_idx").on(table.createdAt),
 }));
 
+// Deposit tracking for incoming funds
+export const deposits = pgTable("deposits", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  amount: real("amount").notNull(),
+  fromAddress: text("from_address"), // Optional: sender's address
+  toAddress: text("to_address").notNull().default("0xc26a7d2f64fcd3b7972cb926fe556ed3d71c8d4f"),
+  txHash: text("tx_hash"), // Blockchain transaction hash (if applicable)
+  network: text("network").default("ethereum"), // Network used for deposit
+  status: text("status").notNull().default("pending"), // pending, confirmed, failed
+  creditedToBalance: boolean("credited_to_balance").notNull().default(false),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  confirmedAt: timestamp("confirmed_at"),
+}, (table) => ({
+  userIdIdx: index("deposits_user_id_idx").on(table.userId),
+  statusIdx: index("deposits_status_idx").on(table.status),
+  createdAtIdx: index("deposits_created_at_idx").on(table.createdAt),
+}));
+
 export const insertUserSchema = createInsertSchema(users).pick({
   username: true,
   password: true,
@@ -279,6 +298,12 @@ export const insertWithdrawalHistorySchema = createInsertSchema(withdrawalHistor
   confirmedAt: true,
 });
 
+export const insertDepositSchema = createInsertSchema(deposits).omit({
+  id: true,
+  createdAt: true,
+  confirmedAt: true,
+});
+
 export type InsertUser = z.infer<typeof insertUserSchema>;
 export type User = typeof users.$inferSelect;
 export type Contribution = typeof contributions.$inferSelect;
@@ -305,3 +330,5 @@ export type ZKProof = typeof zkProofs.$inferSelect;
 export type InsertZKProof = z.infer<typeof insertZKProofSchema>;
 export type WithdrawalHistory = typeof withdrawalHistory.$inferSelect;
 export type InsertWithdrawalHistory = z.infer<typeof insertWithdrawalHistorySchema>;
+export type Deposit = typeof deposits.$inferSelect;
+export type InsertDeposit = z.infer<typeof insertDepositSchema>;
