@@ -90,10 +90,13 @@ function AppContent() {
     "--sidebar-width-icon": "3rem",
   };
 
-  // Show login page if not authenticated
-  const isLoginPage = window.location.pathname === "/login";
+  // Public routes that don't require authentication
+  const publicRoutes = ["/login", "/story"];
+  const currentPath = window.location.pathname;
+  const isPublicRoute = publicRoutes.some(route => currentPath === route);
   
-  if (!user && !isLoginPage) {
+  // Show login page if not authenticated and not on a public route
+  if (!user && !isPublicRoute) {
     return (
       <>
         <Login />
@@ -102,7 +105,7 @@ function AppContent() {
     );
   }
 
-  if (isLoginPage && user) {
+  if (currentPath === "/login" && user) {
     // Redirect to dashboard if already logged in
     window.location.href = "/";
     return null;
@@ -127,7 +130,15 @@ function AppContent() {
           </div>
         </SidebarProvider>
       ) : (
-        <Router />
+        // For public routes without authentication, show simple layout
+        <div className="min-h-screen bg-background">
+          <header className="flex items-center justify-end px-6 py-3 border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+            <ThemeToggle />
+          </header>
+          <main className="bg-background">
+            <Router />
+          </main>
+        </div>
       )}
       <Toaster />
     </TooltipProvider>
