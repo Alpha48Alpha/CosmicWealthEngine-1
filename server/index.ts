@@ -1,11 +1,11 @@
 import express, { type Request, Response, NextFunction } from "express";
-import session from "express-session";
-import createMemoryStore from "memorystore";
 import { registerRoutes } from "./routes";
 import { setupVite, serveStatic, log } from "./vite";
+import { setupAuth } from "./auth";
+import bcrypt from "bcrypt";
+import { storage } from "./storage";
 
 const app = express();
-const MemoryStore = createMemoryStore(session);
 
 // Add session types to Express Request
 declare module 'express-session' {
@@ -20,20 +20,36 @@ declare module 'http' {
   }
 }
 
-// Session configuration - MUST be before other middleware
-app.use(session({
-  secret: process.env.SESSION_SECRET || "cosmic-secret-key-change-in-production",
-  resave: false,
-  saveUninitialized: false,
-  store: new MemoryStore({
-    checkPeriod: 86400000 // prune expired entries every 24h
-  }),
-  cookie: {
-    secure: process.env.NODE_ENV === "production",
-    httpOnly: true,
-    maxAge: 30 * 24 * 60 * 60 * 1000 // 30 days
+// Trust proxy (needed for Replit and most deployment platforms)
+app.set('trust proxy', 1);
+
+// Check for required environment variables
+if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
+  console.warn("WARNING: SESSION_SECRET not set in production. Sessions may not persist!");
+}
+
+// CORS configuration for production
+app.use((req, res, next) => {
+  const origin = req.headers.origin;
+  const isDevelopment = process.env.NODE_ENV === 'development';
+  
+  if (isDevelopment) {
+    res.header('Access-Control-Allow-Origin', '*');
+  } else if (origin) {
+    // In production, allow the specific origin
+    res.header('Access-Control-Allow-Origin', origin);
   }
-}));
+  
+  res.header('Access-Control-Allow-Credentials', 'true');
+  res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
+  res.header('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept, Authorization');
+  
+  if (req.method === 'OPTIONS') {
+    res.sendStatus(200);
+  } else {
+    next();
+  }
+});
 
 app.use(express.json({
   verify: (req, _res, buf) => {
@@ -41,6 +57,9 @@ app.use(express.json({
   }
 }));
 app.use(express.urlencoded({ extended: false }));
+
+// Setup authentication (this includes session middleware)
+setupAuth(app);
 
 app.use((req, res, next) => {
   const start = Date.now();
@@ -71,6 +90,24 @@ app.use((req, res, next) => {
 
   next();
 });
+
+// Function to ensure default user exists
+async function ensureDefaultUser() {
+  try {
+    const users = await storage.getAllUsers();
+    if (users.length === 0) {
+      console.log("Creating default user for production...");
+      const passwordHash = await bcrypt.hash("cosmic123", 10);
+      await storage.createUser({
+        username: "CosmicPioneer",
+        password: "cosmic123", // The storage layer will hash this
+      });
+      console.log("Default user created: CosmicPioneer (password: cosmic123)");
+    }
+  } catch (error) {
+    console.error("Error ensuring default user:", error);
+  }
+}
 
 (async () => {
   const server = await registerRoutes(app);
@@ -103,5 +140,8 @@ app.use((req, res, next) => {
     reusePort: true,
   }, () => {
     log(`serving on port ${port}`);
+    
+    // Ensure default user exists after server starts
+    ensureDefaultUser();
   });
 })();

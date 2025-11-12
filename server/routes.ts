@@ -1,5 +1,6 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
+import passport from "passport";
 import { storage } from "./storage";
 import { getCurrentUserId, sanitizeUser, authenticateUser } from "./auth";
 import { calculateSoulScore, getNextRedistributionDate, getDaysUntilRedistribution, getCosmicCalendarInfo } from "./cosmic";
@@ -11,7 +12,7 @@ import { validateProposalPattern, describeProposal, getExampleProposals, proposa
 export async function registerRoutes(app: Express): Promise<Server> {
   
   // Authentication endpoints - MUST be first before protected routes
-  app.post("/api/auth/register", async (req, res) => {
+  app.post("/api/auth/register", async (req: any, res) => {
     try {
       const { username, password } = req.body;
       
@@ -28,23 +29,28 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Create new user with default values
       const user = await storage.createUser({ 
         username, 
-        password,
-        soulScore: 29,
-        balance: 0,
-        spiritualContribution: 0,
-        happinessScore: 50
+        password
       });
       
-      // Set session
-      req.session.userId = user.id;
-      
-      // Save the session explicitly
-      req.session.save((err) => {
+      // Log in the new user using Passport
+      req.logIn(user, (err: any) => {
         if (err) {
-          console.error("Session save error:", err);
-          return res.status(500).json({ error: "Session error" });
+          console.error("Login error:", err);
+          return res.status(500).json({ error: "Auto-login failed" });
         }
-        res.json(sanitizeUser(user));
+        
+        // Explicitly save session
+        req.session.save((err: any) => {
+          if (err) {
+            console.error("Session save error:", err);
+            return res.status(500).json({ error: "Session save failed" });
+          }
+          
+          res.json({ 
+            ...sanitizeUser(user),
+            message: "Registration successful"
+          });
+        });
       });
     } catch (error) {
       console.error("Registration error:", error);
@@ -52,44 +58,67 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/auth/login", async (req, res) => {
-    try {
-      const { username, password } = req.body;
-      
-      if (!username || !password) {
-        return res.status(400).json({ error: "Username and password are required" });
+  app.post("/api/auth/login", (req: any, res, next) => {
+    passport.authenticate("local", (err: any, user: any, info: any) => {
+      if (err) {
+        console.error("Authentication error:", err);
+        return res.status(500).json({ error: "Authentication error" });
       }
-      
-      const user = await authenticateUser(username, password);
-      
       if (!user) {
-        return res.status(401).json({ error: "Invalid credentials" });
+        return res.status(401).json({ error: info?.message || "Invalid credentials" });
       }
       
-      // Set session
-      req.session.userId = user.id;
-      
-      // Save the session explicitly
-      req.session.save((err) => {
+      req.logIn(user, (err: any) => {
         if (err) {
-          console.error("Session save error:", err);
-          return res.status(500).json({ error: "Session error" });
+          console.error("Login error:", err);
+          return res.status(500).json({ error: "Login failed" });
         }
-        res.json(sanitizeUser(user));
+        
+        // Explicitly save session
+        req.session.save((err: any) => {
+          if (err) {
+            console.error("Session save error:", err);
+            return res.status(500).json({ error: "Session save failed" });
+          }
+          
+          res.json({ 
+            ...sanitizeUser(user),
+            message: "Login successful"
+          });
+        });
       });
-    } catch (error) {
-      console.error("Login error:", error);
-      res.status(500).json({ error: "Login failed" });
-    }
+    })(req, res, next);
   });
 
-  app.post("/api/auth/logout", (req, res) => {
-    req.session.destroy((err) => {
+  app.post("/api/auth/logout", (req: any, res) => {
+    req.logout((err: any) => {
       if (err) {
         console.error("Logout error:", err);
         return res.status(500).json({ error: "Logout failed" });
       }
-      res.json({ success: true });
+      
+      req.session.destroy((err: any) => {
+        if (err) {
+          console.error("Session destroy error:", err);
+          return res.status(500).json({ error: "Session destroy failed" });
+        }
+        res.json({ success: true });
+      });
+    });
+  });
+
+  // Add session debug endpoint for troubleshooting
+  app.get("/api/auth/session-debug", (req: any, res) => {
+    res.json({
+      sessionId: req.sessionID,
+      session: req.session,
+      isAuthenticated: req.isAuthenticated ? req.isAuthenticated() : false,
+      user: req.user ? sanitizeUser(req.user) : null,
+      cookies: req.cookies,
+      environment: process.env.NODE_ENV,
+      secure: req.secure,
+      protocol: req.protocol,
+      host: req.get('host'),
     });
   });
 
