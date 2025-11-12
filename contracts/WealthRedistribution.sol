@@ -2,8 +2,9 @@
 pragma solidity ^0.8.24;
 
 import "./MetaTronToken.sol";
+import "@openzeppelin/contracts/security/ReentrancyGuard.sol";
 
-contract WealthRedistribution {
+contract WealthRedistribution is ReentrancyGuard {
     MetaTronToken public token;
     
     uint256 public constant CYCLE_DURATION = 1148640; // 13.3 days in seconds
@@ -47,8 +48,9 @@ contract WealthRedistribution {
         emit DepositReceived(msg.sender, msg.value);
     }
     
-    function triggerRedistribution() external {
+    function triggerRedistribution() external nonReentrant {
         require(block.timestamp >= lastRedistribution + CYCLE_DURATION, "Cycle not complete");
+        require(currentPool.totalSoulScore > 0, "No soul scores in pool");
         
         uint256 totalToDistribute = currentPool.totalAmount;
         
@@ -63,12 +65,12 @@ contract WealthRedistribution {
             }
         }
         
-        // Reset pool
-        delete participants;
-        currentPool = PoolInfo(0, 0, 0);
+        // Reset pool - MUST iterate before deleting array
         for (uint256 i = 0; i < participants.length; i++) {
             delete userShares[participants[i]];
         }
+        delete participants;
+        currentPool = PoolInfo(0, 0, 0);
         
         lastRedistribution = block.timestamp;
         cycleNumber++;

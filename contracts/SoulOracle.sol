@@ -2,6 +2,8 @@
 pragma solidity ^0.8.24;
 
 contract SoulOracle {
+    uint256 public constant MAX_CONTRIBUTIONS = 10;
+    
     struct Contribution {
         string contributionType;
         string description;
@@ -30,6 +32,15 @@ contract SoulOracle {
     ) external {
         require(_symbolicValue > 0 && _symbolicValue <= 100, "Invalid value");
         
+        // If at max, remove oldest
+        if (userContributions[msg.sender].length >= MAX_CONTRIBUTIONS) {
+            // Shift array left, removing oldest
+            for (uint256 i = 0; i < MAX_CONTRIBUTIONS - 1; i++) {
+                userContributions[msg.sender][i] = userContributions[msg.sender][i + 1];
+            }
+            userContributions[msg.sender].pop();
+        }
+        
         Contribution memory newContribution = Contribution({
             contributionType: _type,
             description: _description,
@@ -38,6 +49,7 @@ contract SoulOracle {
             ipfsHash: _ipfsHash
         });
         
+        // Add new contribution
         userContributions[msg.sender].push(newContribution);
         spiritualContribution[msg.sender] += _symbolicValue;
         totalContributions++;

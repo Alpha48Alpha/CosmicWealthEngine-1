@@ -212,8 +212,8 @@ export function useMetaTronContracts() {
       totalSoulScore: Number((poolInfo as any).totalSoulScore || 0),
       participantCount: Number((poolInfo as any).participantCount || 0),
     } : null,
-    timeUntilNext: timeUntilNext ? Number(timeUntilNext) : 0,
-    cycleNumber: cycleNumber ? Number(cycleNumber) : 1,
+    timeUntilNext: timeUntilNext ? Number(timeUntilNext.toString()) : 0,
+    cycleNumber: cycleNumber ? Number(cycleNumber.toString()) : 1,
     
     // Write functions
     handleDeposit,

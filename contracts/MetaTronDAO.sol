@@ -58,4 +58,17 @@ contract MetaTronDAO {
         
         emit VoteCast(proposalId, msg.sender, support, weight);
     }
+    
+    function executeProposal(uint256 proposalId) external {
+        Proposal storage prop = proposals[proposalId];
+        require(block.timestamp > prop.deadline, "Voting not ended");
+        require(!prop.executed, "Already executed");
+        require(prop.voteCount > prop.againstCount, "Proposal rejected");
+        
+        prop.executed = true;
+        
+        // Execute the proposal logic here
+        // For now, just emit an event
+        emit ProposalExecuted(proposalId);
+    }
 }
