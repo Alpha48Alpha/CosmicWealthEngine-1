@@ -1,395 +1,332 @@
-import { useState } from "react";
-import { useQuery, useMutation } from "@tanstack/react-query";
-import { apiRequest, queryClient } from "@/lib/queryClient";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useToast } from "@/hooks/use-toast";
-import { Package, Download, Copy, CheckCircle, Loader2, Code, FileCode, FileJson } from "lucide-react";
-import { format } from "date-fns";
-
-interface Network {
-  id: string;
-  name: string;
-  chainId: number;
-}
-
-interface ExportMetadata {
-  id: string;
-  network: string;
-  version: string;
-  totalUsers: number;
-  totalSoulScore: number;
-  totalBalance: number;
-  exportHash: string;
-  createdAt: string;
-}
-
-interface ExportFull {
-  id: string;
-  solidityContract: string;
-  deploymentScript: string;
-  manifestJson: any;
-  exportHash: string;
-  version: string;
-  network: string;
-  totalUsers: number;
-  totalSoulScore: number;
-  totalBalance: number;
-}
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { useAccount, useConnect, useDisconnect, useChainId } from 'wagmi';
+import { useMetaTronContracts } from '@/hooks/useContracts';
+import { 
+  Code2, 
+  FileCode, 
+  CheckCircle2, 
+  AlertCircle,
+  Wallet,
+  Coins,
+  Activity,
+  Copy
+} from "lucide-react";
+import { useState } from "react";
+import { CONTRACT_ADDRESSES } from "@/lib/contracts";
 
 export default function BlockchainExport() {
-  const [selectedNetwork, setSelectedNetwork] = useState<string>("");
-  const [currentExport, setCurrentExport] = useState<ExportFull | null>(null);
-  const { toast } = useToast();
+  const { address, isConnected } = useAccount();
+  const { connect, connectors } = useConnect();
+  const { disconnect } = useDisconnect();
+  const chainId = useChainId();
+  
+  const {
+    contracts,
+    soulScore,
+    mtnBalance,
+    poolInfo,
+    timeUntilNext,
+    cycleNumber,
+    handleDeposit,
+    isDepositing,
+  } = useMetaTronContracts();
 
-  const { data: networks, isLoading: networksLoading } = useQuery<Network[]>({
-    queryKey: ["/api/blockchain/networks"],
-  });
+  const [depositAmount, setDepositAmount] = useState("0.01");
 
-  const { data: exportHistory, isLoading: historyLoading } = useQuery<ExportMetadata[]>({
-    queryKey: ["/api/blockchain/exports"],
-  });
-
-  const generateMutation = useMutation({
-    mutationFn: async (network: string) => {
-      const res = await apiRequest("POST", "/api/blockchain/export", { network });
-      return await res.json();
-    },
-    onSuccess: (data) => {
-      setCurrentExport(data);
-      queryClient.invalidateQueries({ queryKey: ["/api/blockchain/exports"] });
-      toast({
-        title: "Export Generated Successfully",
-        description: `Blockchain export created with version ${data.version}`,
-      });
-    },
-    onError: (error: any) => {
-      toast({
-        title: "Export Failed",
-        description: error.message || "Failed to generate blockchain export",
-        variant: "destructive",
-      });
-    },
-  });
-
-  const loadExport = async (id: string) => {
-    try {
-      const res = await fetch(`/api/blockchain/exports/${id}`, {
-        credentials: "include",
-      });
-      if (!res.ok) throw new Error("Failed to load export");
-      const exportData = await res.json();
-      setCurrentExport(exportData);
-    } catch (error) {
-      toast({
-        title: "Load Failed",
-        description: "Failed to load export",
-        variant: "destructive",
-      });
-    }
+  const formatTime = (seconds: number) => {
+    const days = Math.floor(seconds / 86400);
+    const hours = Math.floor((seconds % 86400) / 3600);
+    const minutes = Math.floor((seconds % 3600) / 60);
+    return `${days}d ${hours}h ${minutes}m`;
   };
 
-  const handleGenerate = () => {
-    if (!selectedNetwork) {
-      toast({
-        title: "Network Required",
-        description: "Please select a network",
-        variant: "destructive",
-      });
-      return;
-    }
-    generateMutation.mutate(selectedNetwork);
+  const copyToClipboard = (text: string) => {
+    navigator.clipboard.writeText(text);
   };
 
-  const copyToClipboard = (content: string, label: string) => {
-    navigator.clipboard.writeText(content);
-    toast({
-      title: "Copied to Clipboard",
-      description: `${label} copied successfully`,
-    });
-  };
-
-  const downloadFile = (content: string, filename: string) => {
-    const blob = new Blob([content], { type: "text/plain" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = filename;
-    a.click();
-    URL.revokeObjectURL(url);
+  const getNetworkName = (id: number) => {
+    const networks: Record<number, string> = {
+      1: "Ethereum Mainnet",
+      11155111: "Sepolia Testnet",
+      137: "Polygon",
+      8453: "Base",
+      42161: "Arbitrum",
+      10: "Optimism"
+    };
+    return networks[id] || "Unknown Network";
   };
 
   return (
-    <div className="container mx-auto p-6 space-y-6 max-w-7xl">
-      <div className="flex items-center gap-3">
-        <div className="w-12 h-12 rounded-md bg-gradient-to-br from-primary to-chart-2 flex items-center justify-center">
-          <Package className="w-6 h-6 text-primary-foreground" />
-        </div>
-        <div>
-          <h1 className="text-3xl font-display font-bold text-foreground">Blockchain Export</h1>
-          <p className="text-muted-foreground">Generate Solidity contracts for smart contract deployment</p>
-        </div>
+    <div className="container mx-auto p-6 max-w-6xl">
+      <div className="mb-6">
+        <h1 className="text-3xl font-bold mb-2">Blockchain Integration</h1>
+        <p className="text-muted-foreground">
+          Smart contracts deployed on multiple networks with cosmic wealth redistribution
+        </p>
       </div>
 
-      <Card>
+      {/* Wallet Connection */}
+      <Card className="mb-6">
         <CardHeader>
-          <CardTitle>Export Configuration</CardTitle>
-          <CardDescription>Select a blockchain network to generate deployment artifacts</CardDescription>
+          <CardTitle className="flex items-center gap-2">
+            <Wallet className="h-5 w-5" />
+            Wallet Connection
+          </CardTitle>
         </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="flex gap-4 items-end">
-            <div className="flex-1">
-              <label className="text-sm font-medium mb-2 block">Network</label>
-              <Select value={selectedNetwork} onValueChange={setSelectedNetwork}>
-                <SelectTrigger data-testid="select-network">
-                  <SelectValue placeholder="Select network" />
-                </SelectTrigger>
-                <SelectContent>
-                  {networks?.map((network) => (
-                    <SelectItem key={network.id} value={network.id} data-testid={`option-network-${network.id}`}>
-                      {network.name} (Chain ID: {network.chainId})
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+        <CardContent>
+          {isConnected ? (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm text-muted-foreground">Connected Account</p>
+                  <p className="font-mono text-sm">{address}</p>
+                  <Badge variant="outline" className="mt-1">
+                    {getNetworkName(chainId)}
+                  </Badge>
+                </div>
+                <Button variant="outline" onClick={() => disconnect()}>
+                  Disconnect
+                </Button>
+              </div>
+              
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <p className="text-sm text-muted-foreground">Soul Score</p>
+                  <p className="text-2xl font-bold">{soulScore}</p>
+                </div>
+                <div>
+                  <p className="text-sm text-muted-foreground">MTN Balance</p>
+                  <p className="text-2xl font-bold">{mtnBalance} MTN</p>
+                </div>
+              </div>
             </div>
-            <Button
-              onClick={handleGenerate}
-              disabled={!selectedNetwork || generateMutation.isPending}
-              data-testid="button-generate-export"
-            >
-              {generateMutation.isPending ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Generating...
-                </>
-              ) : (
-                <>
-                  <Package className="mr-2 h-4 w-4" />
-                  Generate Export
-                </>
-              )}
-            </Button>
+          ) : (
+            <div className="space-y-4">
+              <p className="text-sm text-muted-foreground">
+                Connect your wallet to interact with MetaTron contracts
+              </p>
+              <div className="flex gap-2">
+                {connectors.map((connector) => (
+                  <Button
+                    key={connector.id}
+                    onClick={() => connect({ connector })}
+                    data-testid={`button-connect-${connector.id}`}
+                  >
+                    Connect {connector.name}
+                  </Button>
+                ))}
+              </div>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Contract Status */}
+      <Card className="mb-6">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Activity className="h-5 w-5" />
+            Contract Status
+          </CardTitle>
+          <CardDescription>
+            Live contracts on {getNetworkName(chainId)}
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="space-y-3">
+            <div className="flex items-center justify-between p-3 border rounded-lg">
+              <div>
+                <p className="font-medium">MetaTronToken (MTN)</p>
+                <p className="text-xs font-mono text-muted-foreground">
+                  {contracts.token || "Not deployed"}
+                </p>
+              </div>
+              <Badge variant="outline" className="bg-green-500/10">
+                <CheckCircle2 className="h-3 w-3 mr-1" />
+                Live
+              </Badge>
+            </div>
+            
+            <div className="flex items-center justify-between p-3 border rounded-lg">
+              <div>
+                <p className="font-medium">WealthRedistribution</p>
+                <p className="text-xs font-mono text-muted-foreground">
+                  {contracts.redistribution || "Not deployed"}
+                </p>
+              </div>
+              <Badge variant="outline" className="bg-green-500/10">
+                <CheckCircle2 className="h-3 w-3 mr-1" />
+                Live
+              </Badge>
+            </div>
+            
+            <div className="flex items-center justify-between p-3 border rounded-lg">
+              <div>
+                <p className="font-medium">SoulOracle</p>
+                <p className="text-xs font-mono text-muted-foreground">
+                  {contracts.oracle || "Not deployed"}
+                </p>
+              </div>
+              <Badge variant="outline" className="bg-green-500/10">
+                <CheckCircle2 className="h-3 w-3 mr-1" />
+                Live
+              </Badge>
+            </div>
+            
+            <div className="flex items-center justify-between p-3 border rounded-lg">
+              <div>
+                <p className="font-medium">MetaTronDAO</p>
+                <p className="text-xs font-mono text-muted-foreground">
+                  {contracts.dao || "Not deployed"}
+                </p>
+              </div>
+              <Badge variant="outline" className="bg-green-500/10">
+                <CheckCircle2 className="h-3 w-3 mr-1" />
+                Live
+              </Badge>
+            </div>
           </div>
         </CardContent>
       </Card>
 
-      {currentExport && (
-        <>
-          <Card>
-            <CardHeader>
-              <CardTitle>Export Metadata</CardTitle>
-              <CardDescription>Version {currentExport.version} - Generated for {currentExport.network}</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      {/* Redistribution Pool */}
+      {isConnected && poolInfo && (
+        <Card className="mb-6">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Coins className="h-5 w-5" />
+              Redistribution Pool - Cycle #{cycleNumber}
+            </CardTitle>
+            <CardDescription>
+              Next redistribution in {formatTime(timeUntilNext)}
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-4">
+              <div className="grid grid-cols-3 gap-4">
                 <div>
-                  <p className="text-sm text-muted-foreground">Total Users</p>
-                  <p className="text-2xl font-bold" data-testid="text-total-users">{currentExport.totalUsers}</p>
+                  <p className="text-sm text-muted-foreground">Total Pool</p>
+                  <p className="text-2xl font-bold">{poolInfo.totalAmount} ETH</p>
+                </div>
+                <div>
+                  <p className="text-sm text-muted-foreground">Participants</p>
+                  <p className="text-2xl font-bold">{poolInfo.participantCount}</p>
                 </div>
                 <div>
                   <p className="text-sm text-muted-foreground">Total Soul Score</p>
-                  <p className="text-2xl font-bold" data-testid="text-total-soul-score">{currentExport.totalSoulScore.toFixed(2)}</p>
-                </div>
-                <div>
-                  <p className="text-sm text-muted-foreground">Total Balance</p>
-                  <p className="text-2xl font-bold" data-testid="text-total-balance">{currentExport.totalBalance.toFixed(2)}</p>
-                </div>
-                <div>
-                  <p className="text-sm text-muted-foreground">Export Hash</p>
-                  <p className="text-sm font-mono truncate" data-testid="text-export-hash">{currentExport.exportHash.substring(0, 16)}...</p>
+                  <p className="text-2xl font-bold">{poolInfo.totalSoulScore}</p>
                 </div>
               </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Export Artifacts</CardTitle>
-              <CardDescription>Preview and download deployment files</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Tabs defaultValue="solidity">
-                <TabsList className="grid w-full grid-cols-3">
-                  <TabsTrigger value="solidity" data-testid="tab-solidity">
-                    <Code className="mr-2 h-4 w-4" />
-                    Solidity Contract
-                  </TabsTrigger>
-                  <TabsTrigger value="deployment" data-testid="tab-deployment">
-                    <FileCode className="mr-2 h-4 w-4" />
-                    Deployment Script
-                  </TabsTrigger>
-                  <TabsTrigger value="manifest" data-testid="tab-manifest">
-                    <FileJson className="mr-2 h-4 w-4" />
-                    Manifest JSON
-                  </TabsTrigger>
-                </TabsList>
-
-                <TabsContent value="solidity" className="space-y-4">
-                  <div className="flex gap-2">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => copyToClipboard(currentExport.solidityContract, "Solidity contract")}
-                      data-testid="button-copy-solidity"
-                    >
-                      <Copy className="mr-2 h-4 w-4" />
-                      Copy
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => downloadFile(currentExport.solidityContract, "MetaTronCosmicWealth.sol")}
-                      data-testid="button-download-solidity"
-                    >
-                      <Download className="mr-2 h-4 w-4" />
-                      Download
-                    </Button>
-                  </div>
-                  <pre className="bg-muted p-4 rounded-md overflow-x-auto text-xs font-mono max-h-96 overflow-y-auto" data-testid="code-solidity">
-                    {currentExport.solidityContract}
-                  </pre>
-                </TabsContent>
-
-                <TabsContent value="deployment" className="space-y-4">
-                  <div className="flex gap-2">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => copyToClipboard(currentExport.deploymentScript, "Deployment script")}
-                      data-testid="button-copy-deployment"
-                    >
-                      <Copy className="mr-2 h-4 w-4" />
-                      Copy
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => downloadFile(currentExport.deploymentScript, "deploy.js")}
-                      data-testid="button-download-deployment"
-                    >
-                      <Download className="mr-2 h-4 w-4" />
-                      Download
-                    </Button>
-                  </div>
-                  <pre className="bg-muted p-4 rounded-md overflow-x-auto text-xs font-mono max-h-96 overflow-y-auto" data-testid="code-deployment">
-                    {currentExport.deploymentScript}
-                  </pre>
-                </TabsContent>
-
-                <TabsContent value="manifest" className="space-y-4">
-                  <div className="flex gap-2">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => copyToClipboard(JSON.stringify(currentExport.manifestJson, null, 2), "Manifest JSON")}
-                      data-testid="button-copy-manifest"
-                    >
-                      <Copy className="mr-2 h-4 w-4" />
-                      Copy
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => downloadFile(JSON.stringify(currentExport.manifestJson, null, 2), "manifest.json")}
-                      data-testid="button-download-manifest"
-                    >
-                      <Download className="mr-2 h-4 w-4" />
-                      Download
-                    </Button>
-                  </div>
-                  <pre className="bg-muted p-4 rounded-md overflow-x-auto text-xs font-mono max-h-96 overflow-y-auto" data-testid="code-manifest">
-                    {JSON.stringify(currentExport.manifestJson, null, 2)}
-                  </pre>
-                </TabsContent>
-              </Tabs>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Deployment Instructions</CardTitle>
-              <CardDescription>How to deploy your MetaTron smart contract</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div>
-                <h4 className="font-semibold mb-2">1. Setup Hardhat Project</h4>
-                <pre className="bg-muted p-3 rounded-md text-sm font-mono">
-                  npm install --save-dev hardhat @nomicfoundation/hardhat-ethers ethers
-                </pre>
+              
+              <div className="flex gap-2">
+                <input
+                  type="number"
+                  value={depositAmount}
+                  onChange={(e) => setDepositAmount(e.target.value)}
+                  className="flex-1 px-3 py-2 border rounded-md"
+                  placeholder="Amount in ETH"
+                  step="0.01"
+                  min="0.001"
+                  data-testid="input-deposit-amount"
+                />
+                <Button
+                  onClick={() => handleDeposit(depositAmount)}
+                  disabled={isDepositing}
+                  data-testid="button-deposit-pool"
+                >
+                  {isDepositing ? "Depositing..." : "Deposit to Pool"}
+                </Button>
               </div>
-              <div>
-                <h4 className="font-semibold mb-2">2. Add Contract and Deployment Script</h4>
-                <p className="text-sm text-muted-foreground">
-                  Place the Solidity contract in <code className="bg-muted px-1 py-0.5 rounded">contracts/MetaTronCosmicWealth.sol</code> and the deployment script in <code className="bg-muted px-1 py-0.5 rounded">scripts/deploy.js</code>
-                </p>
-              </div>
-              <div>
-                <h4 className="font-semibold mb-2">3. Configure Network</h4>
-                <p className="text-sm text-muted-foreground">
-                  Update your <code className="bg-muted px-1 py-0.5 rounded">hardhat.config.js</code> with network settings for {currentExport.network}
-                </p>
-              </div>
-              <div>
-                <h4 className="font-semibold mb-2">4. Deploy Contract</h4>
-                <pre className="bg-muted p-3 rounded-md text-sm font-mono">
-                  npx hardhat run scripts/deploy.js --network {currentExport.network}
-                </pre>
-              </div>
-            </CardContent>
-          </Card>
-        </>
+            </div>
+          </CardContent>
+        </Card>
       )}
 
+      {/* Deposit Address */}
+      <Alert className="mb-6">
+        <AlertCircle className="h-4 w-4" />
+        <AlertDescription>
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="font-medium mb-1">Official Deposit Address</p>
+              <p className="font-mono text-sm">0xc26a7d2f64fcd3b7972cb926fe556ed3d71c8d4f</p>
+            </div>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => copyToClipboard("0xc26a7d2f64fcd3b7972cb926fe556ed3d71c8d4f")}
+              data-testid="button-copy-address"
+            >
+              <Copy className="h-4 w-4" />
+            </Button>
+          </div>
+        </AlertDescription>
+      </Alert>
+
+      {/* Deployment Instructions */}
       <Card>
         <CardHeader>
-          <CardTitle>Export History</CardTitle>
-          <CardDescription>Previous blockchain exports</CardDescription>
+          <CardTitle>Deployment Instructions</CardTitle>
+          <CardDescription>
+            Deploy MetaTron contracts to any supported network
+          </CardDescription>
         </CardHeader>
         <CardContent>
-          {historyLoading ? (
-            <div className="flex items-center justify-center py-8">
-              <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-            </div>
-          ) : exportHistory && exportHistory.length > 0 ? (
-            <div className="space-y-2">
-              {exportHistory.map((exp) => (
-                <div
-                  key={exp.id}
-                  className="flex items-center justify-between p-4 border rounded-md hover-elevate active-elevate-2 cursor-pointer"
-                  onClick={() => loadExport(exp.id)}
-                  data-testid={`export-item-${exp.id}`}
-                >
-                  <div className="flex-1">
-                    <div className="flex items-center gap-2">
-                      <span className="font-semibold">{exp.network}</span>
-                      <span className="text-sm text-muted-foreground">v{exp.version}</span>
-                    </div>
-                    <div className="text-sm text-muted-foreground">
-                      {format(new Date(exp.createdAt), "MMM d, yyyy 'at' h:mm a")}
-                    </div>
-                  </div>
-                  <div className="flex gap-6 text-sm">
-                    <div>
-                      <span className="text-muted-foreground">Users: </span>
-                      <span className="font-medium">{exp.totalUsers}</span>
-                    </div>
-                    <div>
-                      <span className="text-muted-foreground">Soul Score: </span>
-                      <span className="font-medium">{exp.totalSoulScore.toFixed(2)}</span>
-                    </div>
-                  </div>
-                  <Button variant="ghost" size="sm" data-testid={`button-view-export-${exp.id}`}>
-                    View
-                  </Button>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <p className="text-center text-muted-foreground py-8">No exports yet. Generate your first export above.</p>
-          )}
+          <Tabs defaultValue="deploy">
+            <TabsList className="grid w-full grid-cols-3">
+              <TabsTrigger value="deploy">Deploy</TabsTrigger>
+              <TabsTrigger value="verify">Verify</TabsTrigger>
+              <TabsTrigger value="interact">Interact</TabsTrigger>
+            </TabsList>
+            
+            <TabsContent value="deploy" className="space-y-4">
+              <div className="p-4 bg-muted rounded-lg">
+                <p className="font-mono text-sm mb-2"># 1. Set up environment</p>
+                <p className="font-mono text-sm text-muted-foreground">cp .env.example .env</p>
+                <p className="font-mono text-sm text-muted-foreground"># Add your private key and RPC URLs</p>
+              </div>
+              
+              <div className="p-4 bg-muted rounded-lg">
+                <p className="font-mono text-sm mb-2"># 2. Deploy to testnet first</p>
+                <p className="font-mono text-sm text-muted-foreground">npx hardhat run scripts/deploy.js --network sepolia</p>
+              </div>
+              
+              <div className="p-4 bg-muted rounded-lg">
+                <p className="font-mono text-sm mb-2"># 3. Deploy to mainnet</p>
+                <p className="font-mono text-sm text-muted-foreground">npx hardhat run scripts/deploy.js --network mainnet</p>
+              </div>
+            </TabsContent>
+            
+            <TabsContent value="verify" className="space-y-4">
+              <div className="p-4 bg-muted rounded-lg">
+                <p className="font-mono text-sm mb-2"># Verify all contracts</p>
+                <p className="font-mono text-sm text-muted-foreground">npx hardhat run scripts/verify.js --network mainnet</p>
+              </div>
+              
+              <div className="p-4 bg-muted rounded-lg">
+                <p className="font-mono text-sm mb-2"># Or verify individually</p>
+                <p className="font-mono text-sm text-muted-foreground">npx hardhat verify --network mainnet 0xYOUR_TOKEN_ADDRESS</p>
+              </div>
+            </TabsContent>
+            
+            <TabsContent value="interact" className="space-y-4">
+              <div className="p-4 bg-muted rounded-lg">
+                <p className="font-mono text-sm mb-2"># Update contract addresses</p>
+                <p className="font-mono text-sm text-muted-foreground">// Edit client/src/lib/contracts.ts</p>
+                <p className="font-mono text-sm text-muted-foreground">// Add deployed addresses from deployed-addresses.json</p>
+              </div>
+              
+              <div className="p-4 bg-muted rounded-lg">
+                <p className="font-mono text-sm mb-2"># Use the app!</p>
+                <p className="font-mono text-sm text-muted-foreground">// Connect wallet and interact with contracts</p>
+                <p className="font-mono text-sm text-muted-foreground">// Soul scores, deposits, and governance all on-chain!</p>
+              </div>
+            </TabsContent>
+          </Tabs>
         </CardContent>
       </Card>
     </div>

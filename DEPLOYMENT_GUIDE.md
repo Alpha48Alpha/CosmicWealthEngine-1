@@ -1,34 +1,22 @@
-# MetaTron Cosmic Wealth Engine - Deployment Guide
-
-## Overview
-
-This guide walks you through deploying the MetaTron smart contract to various blockchain networks and integrating it with the Web3 frontend. The MetaTron token (MTN) can be deployed to any EVM-compatible chain.
+# MetaTron Blockchain Deployment Guide
 
 ## Prerequisites
+- Node.js and npm installed
+- MetaMask wallet with ETH for gas fees
+- Private key exported from MetaMask
+- Alchemy account for RPC endpoints
+- Etherscan API key for verification
 
-- Node.js 18+ installed
-- Hardhat development environment
-- RPC endpoint from Alchemy, Infura, or similar provider
-- Wallet with native tokens for gas fees (ETH, MATIC, etc.)
-- Private key for deployment wallet (never commit this!)
+## Step 1: Configure Environment
+Copy .env.example to .env and add your keys:
+- PRIVATE_KEY: Your wallet private key
+- ALCHEMY_URL: Your Alchemy mainnet RPC URL
+- SEPOLIA_URL: Your Alchemy Sepolia testnet RPC URL
+- ETHERSCAN_API_KEY: For contract verification
+- POLYGONSCAN_API_KEY: For Polygon verification
+- BASESCAN_API_KEY: For Base verification
 
-## Step 1: Export Smart Contract from MetaTron
-
-1. Navigate to the **Blockchain Export** page in the MetaTron app
-2. Select your target network:
-   - Ethereum Mainnet (production)
-   - Polygon (lower gas fees)
-   - Base (Coinbase L2)
-   - Arbitrum (optimistic rollup)
-   - Optimism (optimistic rollup)
-   - Sepolia (Ethereum testnet - recommended for testing)
-3. Click **Generate Export**
-4. Download the generated files:
-   - `MetaTronToken.sol` - The ERC-20 token contract
-   - `deploy.js` - Hardhat deployment script
-   - `manifest.json` - Initial state and configuration
-
-## Step 2: Set Up Hardhat Project
+## Step 2: Deploy to Testnet First
 
 Create a new directory for your smart contract deployment:
 
