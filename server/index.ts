@@ -1,9 +1,11 @@
 import express, { type Request, Response, NextFunction } from "express";
 import session from "express-session";
+import createMemoryStore from "memorystore";
 import { registerRoutes } from "./routes";
 import { setupVite, serveStatic, log } from "./vite";
 
 const app = express();
+const MemoryStore = createMemoryStore(session);
 
 // Add session types to Express Request
 declare module 'express-session' {
@@ -23,6 +25,9 @@ app.use(session({
   secret: process.env.SESSION_SECRET || "cosmic-secret-key-change-in-production",
   resave: false,
   saveUninitialized: false,
+  store: new MemoryStore({
+    checkPeriod: 86400000 // prune expired entries every 24h
+  }),
   cookie: {
     secure: process.env.NODE_ENV === "production",
     httpOnly: true,
