@@ -1,7 +1,8 @@
 import IpfsOnlyHash from "ipfs-only-hash";
+import crypto from 'crypto';
 import type { Contribution, User } from "@shared/schema";
-import type { ContributionMetadata, RitualMetadata } from "@shared/ipfs-metadata-types";
-import { contributionMetadataSchema, ritualMetadataSchema } from "@shared/ipfs-metadata-types";
+import type { ContributionMetadata, PremiumContributionMetadata, RitualMetadata } from "@shared/ipfs-metadata-types";
+import { contributionMetadataSchema, premiumContributionMetadataSchema, ritualMetadataSchema } from "@shared/ipfs-metadata-types";
 import type { IStorage } from "./storage";
 
 export async function generateContributionMetadata(
@@ -87,12 +88,98 @@ export async function calculateCID(metadata: any): Promise<string> {
   return cid;
 }
 
+// Helper function for lunar phase calculation
+function getLunarPhase(date: Date): string {
+  const phases = ["New Moon", "Waxing Crescent", "First Quarter", "Waxing Gibbous", 
+                  "Full Moon", "Waning Gibbous", "Last Quarter", "Waning Crescent"];
+  const daysSinceNew = ((date.getTime() / 86400000) % 29.53);
+  const phaseIndex = Math.floor((daysSinceNew / 29.53) * 8);
+  return phases[phaseIndex] || "New Moon";
+}
+
+// Generate premium metadata with all enhancements
+export async function generatePremiumContributionMetadata(
+  contribution: Contribution,
+  user: User,
+  stats?: { rank?: number; totalContributions?: number }
+): Promise<PremiumContributionMetadata> {
+  // Generate unique artifact ID
+  const artifactId = `MTN-${contribution.type.toUpperCase()}-${Date.now()}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+  
+  // Calculate cosmic signature (simulated)
+  const cosmicSignature = {
+    lunarPhase: getLunarPhase(new Date(contribution.timestamp)),
+    cosmicAlignment: Math.round(user.soulScore * 1.45), // 0-100 scale
+    energyLevel: Math.round((contribution.symbolicValue * 100 + user.soulScore) / 2),
+    vibrationFrequency: 432 + (user.soulScore * 10), // 432Hz base + soul frequency
+  };
+  
+  // Calculate bonus multiplier
+  const bonuses: Record<string, number> = {
+    meditation: 1.5,
+    volunteering: 2.0,
+    creativity: 1.75,
+    learning: 1.25,
+    kindness: 1.5,
+  };
+  const bonusMultiplier = bonuses[contribution.type] || 1.0;
+  const adjustedValue = Math.min(contribution.symbolicValue * bonusMultiplier, 1.0);
+  const tokenReward = adjustedValue * 100 * bonusMultiplier;
+  
+  const metadata: PremiumContributionMetadata = {
+    version: "2.0",
+    tier: "premium",
+    entityType: "contribution",
+    entityId: contribution.id,
+    artifactId,
+    timestamp: contribution.timestamp.toISOString(),
+    user: {
+      id: user.id,
+      username: user.username,
+      soulScore: user.soulScore,
+      rank: stats?.rank,
+      totalContributions: stats?.totalContributions,
+    },
+    contribution: {
+      type: contribution.type as any,
+      description: contribution.description || `Premium ${contribution.type} contribution`,
+      symbolicValue: contribution.symbolicValue,
+      adjustedValue,
+      impact: `Soul score impact: ${(adjustedValue * 40).toFixed(2)} points | Token reward: ${tokenReward.toFixed(2)} MTN`,
+      bonusMultiplier,
+      tokenReward,
+    },
+    cosmicSignature,
+    blockchain: {
+      readyForExport: true,
+      estimatedGasCost: "0.005 ETH",
+      targetNetworks: ["ethereum", "polygon", "base", "arbitrum", "optimism"],
+    },
+    provenance: {
+      blockchainExportReady: true,
+      ipfsPinReady: true,
+      verificationHash: "", // Will be calculated after JSON serialization
+    },
+  };
+  
+  // Calculate verification hash
+  const jsonContent = JSON.stringify(metadata, Object.keys(metadata).sort());
+  metadata.provenance.verificationHash = crypto.createHash('sha256').update(jsonContent).digest('hex');
+  
+  // Validate schema
+  premiumContributionMetadataSchema.parse(metadata);
+  
+  return metadata;
+}
+
 export async function prepareIPFSArtifact(
   entityType: "contribution" | "ritual",
   entityId: string,
   storage: IStorage
-): Promise<{ metadata: any; cid: string }> {
+): Promise<{ metadata: any; cid: string; artifactId?: string; tier?: string }> {
   let metadata: any;
+  let artifactId: string | undefined;
+  let tier: string | undefined;
 
   if (entityType === "contribution") {
     const contribution = await storage.getContribution(entityId);
@@ -101,7 +188,24 @@ export async function prepareIPFSArtifact(
     const user = await storage.getUser(contribution.userId);
     if (!user) throw new Error("User not found");
 
-    metadata = await generateContributionMetadata(contribution, user);
+    // Get user stats for premium metadata
+    const allUsers = await storage.getAllUsers();
+    const contributions = await storage.getUserContributions(user.id);
+    const sortedUsers = allUsers.sort((a, b) => b.soulScore - a.soulScore);
+    const rank = sortedUsers.findIndex(u => u.id === user.id) + 1;
+    
+    // Generate premium metadata for high-value contributions
+    if (contribution.symbolicValue >= 0.5) {
+      metadata = await generatePremiumContributionMetadata(contribution, user, {
+        rank,
+        totalContributions: contributions.length,
+      });
+      artifactId = (metadata as PremiumContributionMetadata).artifactId;
+      tier = "premium";
+    } else {
+      metadata = await generateContributionMetadata(contribution, user);
+      tier = "standard";
+    }
   } else if (entityType === "ritual") {
     metadata = await generateRitualMetadata({
       id: entityId,
@@ -112,11 +216,12 @@ export async function prepareIPFSArtifact(
       energyLevel: 80,
       description: "A sacred ritual for cosmic alignment",
     });
+    tier = "standard";
   } else {
     throw new Error("Unsupported entity type");
   }
 
   const cid = await calculateCID(metadata);
 
-  return { metadata, cid };
+  return { metadata, cid, artifactId, tier };
 }

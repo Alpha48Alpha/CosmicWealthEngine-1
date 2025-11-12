@@ -224,19 +224,48 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       const data = insertContributionSchema.omit({ userId: true }).parse(req.body);
       
+      // ENHANCED: Add bonus multipliers based on contribution type
+      const bonuses: Record<string, number> = {
+        meditation: 1.5,     // 50% bonus for meditation
+        volunteering: 2.0,    // 100% bonus for volunteering
+        creativity: 1.75,     // 75% bonus for creativity
+        learning: 1.25,       // 25% bonus for learning
+        kindness: 1.5,        // 50% bonus for kindness
+      };
+      const bonusMultiplier = bonuses[data.type] || 1.0;
+      
+      // Calculate enhanced soul score with bonus
+      const adjustedSymbolicValue = Math.min(data.symbolicValue * bonusMultiplier, 1.0);
+      const soulScoreIncrease = adjustedSymbolicValue * 40;
+      
+      // Create contribution with original symbolic value
       const contribution = await storage.createContribution({
         ...data,
         userId,
       });
       
+      // Update soul score and spiritual contribution with bonus
       const user = await storage.getUser(userId);
       if (user) {
-        const newContribution = user.spiritualContribution + data.symbolicValue;
-        const newSoulScore = calculateSoulScore(newContribution);
-        await storage.updateUserSoulScore(userId, newSoulScore, newContribution);
+        const newSoulScore = Math.min(user.soulScore + soulScoreIncrease, 69);
+        const newSpiritualContribution = user.spiritualContribution + adjustedSymbolicValue;
+        await storage.updateUserSoulScore(userId, newSoulScore, newSpiritualContribution);
+        
+        // ENHANCED: Add bonus tokens based on contribution value
+        const tokenReward = adjustedSymbolicValue * 100 * bonusMultiplier; // Up to 200 tokens for max contribution
+        await storage.updateUserBalance(userId, user.balance + tokenReward);
+        
+        res.json({ 
+          contribution,
+          soulScoreIncrease,
+          newSoulScore,
+          tokenReward,
+          bonusMultiplier,
+          message: `Contribution recorded! Earned ${tokenReward.toFixed(2)} MTN tokens with ${((bonusMultiplier - 1) * 100).toFixed(0)}% bonus!`
+        });
+      } else {
+        res.json({ contribution });
       }
-      
-      res.json(contribution);
     } catch (error) {
       res.status(400).json({ error: "Invalid contribution data" });
     }
@@ -781,6 +810,48 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json(exportRecord);
     } catch (error) {
       res.status(500).json({ error: "Failed to fetch export" });
+    }
+  });
+
+  // Get token value metrics
+  app.get("/api/metrics/token-value", async (req, res) => {
+    try {
+      const userId = await getCurrentUserId(req);
+      if (!userId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
+      
+      const user = await storage.getUser(userId);
+      const contributions = await storage.getUserContributions(userId);
+      
+      // Calculate total value generated
+      const bonuses: Record<string, number> = {
+        meditation: 1.5,
+        volunteering: 2.0,
+        creativity: 1.75,
+        learning: 1.25,
+        kindness: 1.5,
+      };
+      
+      const totalValue = contributions.reduce((sum, c) => {
+        const multiplier = bonuses[c.type] || 1.0;
+        return sum + (c.symbolicValue * 100 * multiplier);
+      }, 0);
+      
+      // Get current multiplier based on recent activity
+      const recentContribution = contributions[0];
+      const currentMultiplier = recentContribution ? 
+        (bonuses[recentContribution.type] || 1.0) : 1.0;
+      
+      res.json({
+        totalValue,
+        currentMultiplier,
+        userBalance: user?.balance || 0,
+        totalContributions: contributions.length,
+        averageValue: contributions.length > 0 ? totalValue / contributions.length : 0,
+      });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch metrics" });
     }
   });
 

@@ -1,4 +1,4 @@
-import { Home, Sparkles, RefreshCw, Users, User, Shield, Package, Database, History, LogOut } from "lucide-react";
+import { Home, Sparkles, RefreshCw, Users, User, Shield, Package, Database, History, TrendingUp, LogOut } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import {
@@ -53,6 +53,11 @@ const menuItems = [
     title: "Withdrawal History",
     url: "/withdrawal-history",
     icon: History,
+  },
+  {
+    title: "Token Value",
+    url: "/token-value",
+    icon: TrendingUp,
   },
   {
     title: "Profile",

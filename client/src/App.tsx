@@ -19,6 +19,7 @@ import ZKSimulation from "@/pages/zk-simulation";
 import BlockchainExport from "@/pages/blockchain-export";
 import IPFSMetadata from "@/pages/ipfs-metadata";
 import WithdrawalHistory from "@/pages/withdrawal-history";
+import TokenValue from "@/pages/token-value";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -55,6 +56,9 @@ function Router() {
       </Route>
       <Route path="/withdrawal-history">
         <ProtectedRoute><WithdrawalHistory /></ProtectedRoute>
+      </Route>
+      <Route path="/token-value">
+        <ProtectedRoute><TokenValue /></ProtectedRoute>
       </Route>
       <Route path="/profile">
         <ProtectedRoute><Profile /></ProtectedRoute>

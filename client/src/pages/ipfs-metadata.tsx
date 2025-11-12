@@ -9,7 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
-import { Download, Copy, Check, Database, Package2, Sparkles } from "lucide-react";
+import { Download, Copy, Check, Database, Package2, Sparkles, Hash } from "lucide-react";
 import { format } from "date-fns";
 
 interface IPFSArtifact {
@@ -284,8 +284,8 @@ export default function IPFSMetadata() {
                 <TableHeader>
                   <TableRow>
                     <TableHead>Type</TableHead>
-                    <TableHead>Entity ID</TableHead>
-                    <TableHead>CID</TableHead>
+                    <TableHead>Artifact ID</TableHead>
+                    <TableHead>IPFS CID</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead>Created</TableHead>
                     <TableHead>Actions</TableHead>
@@ -299,8 +299,35 @@ export default function IPFSMetadata() {
                           {artifact.entityType}
                         </Badge>
                       </TableCell>
-                      <TableCell className="font-mono text-xs" data-testid={`text-entity-id-${artifact.id}`}>
-                        {artifact.entityId.substring(0, 8)}...
+                      <TableCell className="font-mono">
+                        <div className="flex items-center gap-2">
+                          <Hash className="w-4 h-4 text-primary" />
+                          <span className="font-bold text-lg" data-testid={`artifact-id-${artifact.id}`}>
+                            {(() => {
+                              try {
+                                const metadata = JSON.parse(artifact.metadata);
+                                return metadata.artifactId || `IPFS-${artifact.id.slice(0, 8).toUpperCase()}`;
+                              } catch {
+                                return `IPFS-${artifact.id.slice(0, 8).toUpperCase()}`;
+                              }
+                            })()}
+                          </span>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => {
+                              try {
+                                const metadata = JSON.parse(artifact.metadata);
+                                navigator.clipboard.writeText(metadata.artifactId || artifact.id);
+                              } catch {
+                                navigator.clipboard.writeText(artifact.id);
+                              }
+                              toast({ title: "ID Copied!", description: "Artifact ID copied to clipboard" });
+                            }}
+                          >
+                            <Copy className="w-3 h-3" />
+                          </Button>
+                        </div>
                       </TableCell>
                       <TableCell>
                         {artifact.cid ? (
