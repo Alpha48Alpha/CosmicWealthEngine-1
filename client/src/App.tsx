@@ -10,6 +10,7 @@ import { AppSidebar } from "@/components/app-sidebar";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { ProtectedRoute } from "@/components/protected-route";
 import Login from "@/pages/login";
+import Landing from "@/pages/landing";
 import Dashboard from "@/pages/dashboard";
 import Story from "@/pages/story";
 import SoulOracle from "@/pages/soul-oracle";
@@ -34,9 +35,9 @@ function Router() {
   return (
     <Switch>
       <Route path="/login" component={Login} />
-      {/* Home route - show dashboard if authenticated, login if not */}
+      {/* Home route - show dashboard if authenticated, landing if not */}
       <Route path="/">
-        {user ? <Dashboard /> : <Login />}
+        {user ? <Dashboard /> : <Landing />}
       </Route>
       {/* Story route - accessible to all */}
       <Route path="/story" component={Story} />
@@ -91,7 +92,7 @@ function AppContent() {
   };
 
   // Public routes that don't require authentication
-  const publicRoutes = ["/login", "/story"];
+  const publicRoutes = ["/", "/login", "/story"];
   const currentPath = window.location.pathname;
   const isPublicRoute = publicRoutes.some(route => currentPath === route);
   
