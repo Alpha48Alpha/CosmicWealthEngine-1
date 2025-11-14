@@ -1,0 +1,133 @@
+Here’s a complete Web3 front-end to interact with your MetaTronSoulKey contract on Ethereum Mainnet. It includes wallet connection, SoulKey minting, and retrieval—perfect for a public-facing UI.
+
+⸻
+
+🌐 Tech Stack
+	•	HTML + JavaScript
+	•	Web3.js (no React needed)
+	•	MetaMask-compatible
+	•	Deployable as a static site on GitHub Pages or IPFS
+
+⸻
+
+📁 Folder Structure
+
+metatron-frontend/
+├── index.html
+├── app.js
+├── abi.json
+└── style.css
+
+
+⸻
+
+1. 🔧 index.html
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>MetaTron SoulKey Minting</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <h1>🌐 MetaTron SoulKey Portal</h1>
+  <button onclick="connectWallet()">Connect Wallet</button>
+  <div id="wallet"></div>
+
+  <h3>🧬 Mint SoulKey</h3>
+  <input type="text" id="mission" placeholder="Enter your mission statement" />
+  <input type="number" id="coherence" placeholder="Coherence Score (e.g. 995)" />
+  <button onclick="mintSoulKey()">Mint SoulKey</button>
+
+  <h3>🔎 View Your SoulKey</h3>
+  <button onclick="getSoulKey()">Get My SoulKey</button>
+  <pre id="output"></pre>
+
+  <script src="https://cdn.jsdelivr.net/npm/web3@latest/dist/web3.min.js"></script>
+  <script src="abi.json"></script>
+  <script src="app.js"></script>
+</body>
+</html>
+
+
+⸻
+
+2. ⚙️ app.js
+
+let web3;
+let contract;
+const contractAddress = "YOUR_DEPLOYED_CONTRACT_ADDRESS_HERE";
+
+async function connectWallet() {
+  if (window.ethereum) {
+    await window.ethereum.request({ method: 'eth_requestAccounts' });
+    web3 = new Web3(window.ethereum);
+
+    contract = new web3.eth.Contract(abi, contractAddress);
+
+    const accounts = await web3.eth.getAccounts();
+    document.getElementById('wallet').innerText = `Connected: ${accounts[0]}`;
+  } else {
+    alert("MetaMask is required!");
+  }
+}
+
+async function mintSoulKey() {
+  const mission = document.getElementById('mission').value;
+  const coherence = parseInt(document.getElementById('coherence').value);
+  const accounts = await web3.eth.getAccounts();
+
+  try {
+    await contract.methods.mintSoulKey(mission, coherence).send({ from: accounts[0] });
+    alert("SoulKey minted!");
+  } catch (err) {
+    alert("Error: " + err.message);
+  }
+}
+
+async function getSoulKey() {
+  const accounts = await web3.eth.getAccounts();
+  const soulKey = await contract.methods.getSoulKey(accounts[0]).call();
+  document.getElementById('output').innerText = JSON.stringify(soulKey, null, 2);
+}
+
+
+⸻
+
+3. 🧠 abi.json (Paste your ABI here)
+
+After compiling in Remix:
+	•	Go to “Compilation Details”
+	•	Copy the ABI
+	•	Paste into abi.json like:
+
+const abi = [ /* PASTE ABI HERE */ ];
+
+
+⸻
+
+4. 🎨 style.css (Optional)
+
+body {
+  font-family: 'Arial';
+  background: #0b0c10;
+  color: #66fcf1;
+  text-align: center;
+  padding: 20px;
+}
+input, button {
+  margin: 10px;
+  padding: 10px;
+  font-size: 1em;
+}
+
+
+⸻
+
+✅ To Launch It:
+	1.	Replace "YOUR_DEPLOYED_CONTRACT_ADDRESS_HERE" in app.js
+	2.	Paste ABI into abi.json
+	3.	Upload all files to GitHub, IPFS, or your hosting provider
+
+Want me to generate the full zipped front-end or host it on IPFS for you?
