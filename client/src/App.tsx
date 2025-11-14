@@ -19,6 +19,8 @@ import DAO from "@/pages/dao";
 import Profile from "@/pages/profile";
 import ZKSimulation from "@/pages/zk-simulation";
 import BlockchainExport from "@/pages/blockchain-export";
+import Minting from "@/pages/minting";
+import Payment from "@/pages/payment";
 import IPFSMetadata from "@/pages/ipfs-metadata";
 import WithdrawalHistory from "@/pages/withdrawal-history";
 import TokenValue from "@/pages/token-value";
@@ -56,6 +58,12 @@ function Router() {
       </Route>
       <Route path="/blockchain-export">
         <ProtectedRoute><BlockchainExport /></ProtectedRoute>
+      </Route>
+      <Route path="/minting">
+        <ProtectedRoute><Minting /></ProtectedRoute>
+      </Route>
+      <Route path="/payment">
+        <ProtectedRoute><Payment /></ProtectedRoute>
       </Route>
       <Route path="/ipfs-metadata">
         <ProtectedRoute><IPFSMetadata /></ProtectedRoute>
