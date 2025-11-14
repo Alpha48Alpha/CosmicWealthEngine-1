@@ -8,23 +8,27 @@ export default {
     settings: {
       optimizer: {
         enabled: true,
-        runs: 200
-      }
-    }
+        runs: 200,
+      },
+    },
   },
   networks: {
     hardhat: {
       type: "edr-simulated",
-      chainId: 1337
+      chainId: 1337,
     },
     mainnet: {
       type: "http",
-      url: process.env.ALCHEMY_URL || "https://eth-mainnet.g.alchemy.com/v2/YOUR_KEY",
+      url: process.env.INFURA_API_KEY
+        ? `https://mainnet.infura.io/v3/${process.env.INFURA_API_KEY}`
+        : "https://mainnet.infura.io/v3/YOUR_INFURA_API_KEY",
       accounts: process.env.PRIVATE_KEY ? [process.env.PRIVATE_KEY] : [],
     },
     polygon: {
       type: "http",
-      url: process.env.POLYGON_URL || "https://polygon-mainnet.g.alchemy.com/v2/YOUR_KEY",
+      url:
+        process.env.POLYGON_URL ||
+        "https://polygon-mainnet.g.alchemy.com/v2/YOUR_KEY",
       accounts: process.env.PRIVATE_KEY ? [process.env.PRIVATE_KEY] : [],
     },
     base: {
@@ -44,9 +48,11 @@ export default {
     },
     sepolia: {
       type: "http",
-      url: process.env.SEPOLIA_URL || "https://eth-sepolia.g.alchemy.com/v2/YOUR_KEY",
+      url:
+        process.env.SEPOLIA_URL ||
+        "https://eth-sepolia.g.alchemy.com/v2/YOUR_KEY",
       accounts: process.env.PRIVATE_KEY ? [process.env.PRIVATE_KEY] : [],
-    }
+    },
   },
   etherscan: {
     apiKey: {
@@ -56,12 +62,12 @@ export default {
       arbitrumOne: process.env.ARBISCAN_API_KEY || "",
       optimisticEthereum: process.env.OPTIMISM_API_KEY || "",
       sepolia: process.env.ETHERSCAN_API_KEY || "",
-    }
+    },
   },
   paths: {
     sources: "./contracts",
     tests: "./test",
     cache: "./cache",
-    artifacts: "./artifacts"
-  }
+    artifacts: "./artifacts",
+  },
 };

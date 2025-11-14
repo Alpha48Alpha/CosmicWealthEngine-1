@@ -1,4 +1,4 @@
-import { Home, Sparkles, RefreshCw, Users, User, Shield, Package, Database, History, TrendingUp, Wallet, Zap, LogOut, BookOpen, Coins, CreditCard } from "lucide-react";
+import { Home, Sparkles, RefreshCw, Users, User, Shield, Package, Database, History, TrendingUp, Wallet, Zap, LogOut, BookOpen, Coins, CreditCard, Key } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import {
@@ -23,6 +23,11 @@ const menuItems = [
     title: "Our Story",
     url: "/story",
     icon: BookOpen,
+  },
+  {
+    title: "Soul Key",
+    url: "/soulkey",
+    icon: Key,
   },
   {
     title: "Soul Oracle",

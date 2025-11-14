@@ -26,6 +26,7 @@ import WithdrawalHistory from "@/pages/withdrawal-history";
 import TokenValue from "@/pages/token-value";
 import Deposits from "@/pages/deposits";
 import Treasury from "@/pages/treasury";
+import SoulKey from "@/pages/soulkey";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -43,6 +44,8 @@ function Router() {
       </Route>
       {/* Story route - accessible to all */}
       <Route path="/story" component={Story} />
+      {/* SoulKey route - accessible to all */}
+      <Route path="/soulkey" component={SoulKey} />
       {/* Protected routes */}
       <Route path="/soul-oracle">
         <ProtectedRoute><SoulOracle /></ProtectedRoute>
@@ -100,7 +103,7 @@ function AppContent() {
   };
 
   // Public routes that don't require authentication
-  const publicRoutes = ["/", "/login", "/story"];
+  const publicRoutes = ["/", "/login", "/story", "/soulkey"];
   const currentPath = window.location.pathname;
   const isPublicRoute = publicRoutes.some(route => currentPath === route);
   

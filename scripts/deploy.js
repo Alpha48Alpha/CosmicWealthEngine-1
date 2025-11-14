@@ -31,6 +31,13 @@ async function main() {
   const daoAddress = await dao.getAddress();
   console.log("MetaTronDAO deployed to:", daoAddress);
   
+  // Deploy MetaTronSoulKey
+  const MetaTronSoulKey = await hre.ethers.getContractFactory("MetaTronSoulKey");
+  const soulKey = await MetaTronSoulKey.deploy();
+  await soulKey.waitForDeployment();
+  const soulKeyAddress = await soulKey.getAddress();
+  console.log("MetaTronSoulKey deployed to:", soulKeyAddress);
+  
   // Save addresses to file
   const fs = require("fs");
   const addresses = {
@@ -38,6 +45,7 @@ async function main() {
     redistribution: redistributionAddress,
     oracle: oracleAddress,
     dao: daoAddress,
+    soulKey: soulKeyAddress,
     network: hre.network.name,
     timestamp: new Date().toISOString()
   };
@@ -53,6 +61,7 @@ async function main() {
   console.log(`npx hardhat verify --network ${hre.network.name} ${redistributionAddress} "${tokenAddress}"`);
   console.log(`npx hardhat verify --network ${hre.network.name} ${oracleAddress}`);
   console.log(`npx hardhat verify --network ${hre.network.name} ${daoAddress} "${tokenAddress}"`);
+  console.log(`npx hardhat verify --network ${hre.network.name} ${soulKeyAddress}`);
 }
 
 main()

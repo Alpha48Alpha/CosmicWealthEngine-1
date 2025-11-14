@@ -1,0 +1,223 @@
+#!/usr/bin/env python3
+"""
+Ultrasonic FSK Encoder/Decoder (No SciPy)
+-----------------------------------------
+- Encodes text into an ultrasonic FSK waveform (two tones, e.g., 19kHz/20kHz)
+- Decodes a .wav by measuring Goertzel energy per bit window and reconstructing bytes
+- Pure numpy + stdlib "wave" module (no SciPy dependency)
+
+This is a pragmatic prototype intended for experimentation. It assumes:
+- PCM mono/stereo WAV input at >= 44.1kHz
+- Known bit duration (baud = 1 / bit_duration)
+- Two carrier frequencies (f0 for '0', f1 for '1')
+
+Author: ChatGPT (GPT-5 Thinking)
+License: MIT
+"""
+import argparse
+import sys
+import math
+import numpy as np
+import wave
+import struct
+from typing import Tuple, List
+
+def read_wav_mono(path: str) -> Tuple[np.ndarray, int]:
+    """Read WAV (mono or stereo) using stdlib 'wave'; return mono float32 [-1,1] and sample_rate."""
+    with wave.open(path, 'rb') as wf:
+        n_channels = wf.getnchannels()
+        sampwidth = wf.getsampwidth()
+        framerate = wf.getframerate()
+        n_frames = wf.getnframes()
+        raw = wf.readframes(n_frames)
+    # Only support 16-bit PCM for now
+    if sampwidth == 2:
+        data = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
+    elif sampwidth == 1:
+        data = (np.frombuffer(raw, dtype=np.uint8).astype(np.float32) - 128.0) / 128.0
+    else:
+        raise ValueError(f"Unsupported sample width: {sampwidth*8} bits")
+    if n_channels == 2:
+        data = data.reshape(-1, 2).mean(axis=1)
+    return data, framerate
+
+def write_wav_mono(path: str, samples: np.ndarray, sample_rate: int):
+    """Write mono float32 [-1,1] to 16-bit PCM WAV."""
+    samples_clipped = np.clip(samples, -1.0, 1.0)
+    int16 = (samples_clipped * 32767.0).astype(np.int16)
+    with wave.open(path, 'wb') as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(sample_rate)
+        wf.writeframes(int16.tobytes())
+
+def goertzel_power(x: np.ndarray, sample_rate: int, target_freq: float) -> float:
+    """Compute Goertzel power at a single target frequency for sequence x with Hann windowing."""
+    N = len(x)
+    if N == 0:
+        return 0.0
+    # Apply Hann window to reduce spectral leakage
+    w_hann = 0.5 - 0.5*np.cos(2*np.pi*np.arange(N)/N)
+    xw = x * w_hann
+    k = int(round((N * target_freq) / sample_rate))
+    k = max(k, 1)
+    omega = (2.0 * math.pi / N) * k
+    cos_ = math.cos(omega)
+    sin_ = math.sin(omega)
+    coeff = 2.0 * cos_
+    s_prev = 0.0
+    s_prev2 = 0.0
+    for n in range(N):
+        s = xw[n] + coeff * s_prev - s_prev2
+        s_prev2 = s_prev
+        s_prev = s
+    real_part = s_prev - s_prev2 * cos_
+    imag_part = s_prev2 * sin_
+    power = real_part * real_part + imag_part * imag_part
+    return float(power)
+
+def chunk_iter(arr: np.ndarray, size: int, start: int = 0):
+    i = start
+    N = len(arr)
+    while i + size <= N:
+        yield arr[i:i+size]
+        i += size
+
+def text_to_bits(text: str, encoding='utf-8') -> List[int]:
+    b = text.encode(encoding)
+    bits = []
+    for byte in b:
+        for i in range(8):
+            bits.append((byte >> (7 - i)) & 1)
+    return bits
+
+def bits_to_text(bits: List[int], encoding='utf-8', errors='ignore') -> str:
+    # pad to bytes
+    n = len(bits)
+    pad = (-n) % 8
+    if pad:
+        bits = bits + [0]*pad
+    bytes_out = bytearray()
+    for i in range(0, len(bits), 8):
+        byte = 0
+        for j in range(8):
+            byte = (byte << 1) | (bits[i+j] & 1)
+        bytes_out.append(byte)
+    try:
+        return bytes_out.decode(encoding, errors=errors)
+    except Exception:
+        return bytes_out.decode('latin1', errors='ignore')
+
+def encode_fsk(text: str,
+               sample_rate: int = 48000,
+               f0: float = 19000.0,
+               f1: float = 20000.0,
+               bit_duration: float = 0.010,
+               amplitude: float = 0.9,
+               pre_silence: float = 0.05,
+               post_silence: float = 0.05,
+               preamble: str = None) -> np.ndarray:
+    """Encode text to FSK waveform."""
+    msg = text if preamble is None else (preamble + text)
+    bits = text_to_bits(msg)
+    n_per_bit = int(round(bit_duration * sample_rate))
+    t = np.arange(n_per_bit) / sample_rate
+    s0 = np.sin(2*np.pi*f0*t)
+    s1 = np.sin(2*np.pi*f1*t)
+    out = []
+    if pre_silence > 0:
+        out.append(np.zeros(int(sample_rate * pre_silence), dtype=np.float32))
+    for b in bits:
+        out.append((s1 if b else s0).astype(np.float32) * amplitude)
+    if post_silence > 0:
+        out.append(np.zeros(int(sample_rate * post_silence), dtype=np.float32))
+    return np.concatenate(out, dtype=np.float32)
+
+def sliding_decode(samples: np.ndarray,
+                   sample_rate: int,
+                   f0: float,
+                   f1: float,
+                   bit_duration: float,
+                   start_offset_steps: int = 10) -> Tuple[List[int], int]:
+    """Try several starting offsets to improve alignment; pick the one with highest confidence."""
+    n_per_bit = int(round(bit_duration * sample_rate))
+    best_bits = []
+    best_score = -1.0
+    best_offset = 0
+    # Try offsets from 0 .. n_per_bit//start_offset_steps
+    max_offset = max(1, n_per_bit // start_offset_steps)
+    for offset in range(0, max_offset):
+        bits = []
+        score = 0.0
+        for chunk in chunk_iter(samples, n_per_bit, start=offset):
+            p0 = goertzel_power(chunk, sample_rate, f0)
+            p1 = goertzel_power(chunk, sample_rate, f1)
+            if p0 == 0 and p1 == 0:
+                continue
+            bit = 1 if p1 > p0 else 0
+            # confidence contribution
+            score += abs(p1 - p0) / (p1 + p0 + 1e-12)
+            bits.append(bit)
+        avg_score = score / (len(bits) + 1e-9)
+        if avg_score > best_score and len(bits) > 0:
+            best_score = avg_score
+            best_bits = bits
+            best_offset = offset
+    return best_bits, best_offset
+
+def decode_fsk(path: str,
+               f0: float = 19000.0,
+               f1: float = 20000.0,
+               bit_duration: float = 0.010,
+               start_offset_steps: int = 10,
+               drop_silence_ratio: float = 0.15) -> Tuple[str, List[int]]:
+    """Decode FSK from WAV path; returns (decoded_text, bits)."""
+    samples, sample_rate = read_wav_mono(path)
+    # Trim leading/trailing low-energy regions (optional heuristic)
+    energy = np.abs(samples)
+    thr = energy.mean() * (1.0 + drop_silence_ratio)
+    active = np.where(energy > thr)[0]
+    if active.size > 0:
+        start = max(0, active[0] - int(0.01*sample_rate))
+        end = min(len(samples), active[-1] + int(0.01*sample_rate))
+        samples = samples[start:end]
+    bits, offset = sliding_decode(samples, sample_rate, f0, f1, bit_duration, start_offset_steps)
+    text = bits_to_text(bits)
+    return text, bits
+
+def main():
+    p = argparse.ArgumentParser(description="Ultrasonic FSK Encoder/Decoder (no SciPy)")
+    sub = p.add_subparsers(dest='cmd', required=True)
+
+    enc = sub.add_parser('encode', help='Encode text to ultrasonic FSK WAV')
+    enc.add_argument('--text', required=True, help='Text to encode')
+    enc.add_argument('--out', required=True, help='Output WAV path')
+    enc.add_argument('--sr', type=int, default=48000, help='Sample rate (Hz)')
+    enc.add_argument('--f0', type=float, default=19000.0, help='Frequency for bit 0 (Hz)')
+    enc.add_argument('--f1', type=float, default=20000.0, help='Frequency for bit 1 (Hz)')
+    enc.add_argument('--bit', type=float, default=0.010, help='Bit duration (seconds)')
+    enc.add_argument('--amp', type=float, default=0.4, help='Amplitude (0..1)')
+    enc.add_argument('--preamble', type=str, default=None, help='Optional preamble string inserted before text')
+
+    dec = sub.add_parser('decode', help='Decode ultrasonic FSK from WAV')
+    dec.add_argument('--wav', required=True, help='Input WAV path')
+    dec.add_argument('--f0', type=float, default=19000.0, help='Frequency for bit 0 (Hz)')
+    dec.add_argument('--f1', type=float, default=20000.0, help='Frequency for bit 1 (Hz)')
+    dec.add_argument('--bit', type=float, default=0.010, help='Bit duration (seconds)')
+    dec.add_argument('--offset-steps', type=int, default=10, help='Alignment search granularity')
+    args = p.parse_args()
+
+    if args.cmd == 'encode':
+        wav = encode_fsk(args.text, sample_rate=args.sr, f0=args.f0, f1=args.f1,
+                         bit_duration=args.bit, amplitude=args.amp, preamble=args.preamble)
+        write_wav_mono(args.out, wav, args.sr)
+        print(f"Wrote {args.out}  (sr={args.sr}, f0={args.f0}, f1={args.f1}, bit={args.bit}s)")
+    elif args.cmd == 'decode':
+        text, bits = decode_fsk(args.wav, f0=args.f0, f1=args.f1,
+                                bit_duration=args.bit, start_offset_steps=args.offset_steps)
+        print(text)
+        # Also dump bits summary
+        sys.stderr.write(f"Decoded {len(bits)} bits (â {len(bits)/8:.1f} bytes)\\n")
+
+if __name__ == '__main__':
+    main()
