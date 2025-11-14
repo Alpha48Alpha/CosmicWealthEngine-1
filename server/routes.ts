@@ -9,6 +9,7 @@ import { z } from "zod";
 import { insertContributionSchema, insertDAOProposalSchema, insertDAOVoteSchema } from "@shared/schema";
 import { validateProposalPattern, describeProposal, getExampleProposals, proposalPatternSchema, type ProposalPattern } from "./pattern-grammar";
 import { treasuryRouter } from "./treasury-automation";
+import { handleStripeWebhook, createCheckoutSession, createPaymentIntent, bufferRawBody } from "./stripe-webhook";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   
@@ -122,6 +123,24 @@ export async function registerRoutes(app: Express): Promise<Server> {
       host: req.get('host'),
     });
   });
+
+  // Stripe webhook endpoint - MUST be before body parser middleware
+  app.post("/api/webhook/stripe", 
+    // Use raw body for Stripe signature verification
+    (req: any, res, next) => {
+      if (req.headers['stripe-signature']) {
+        // Skip body parsing for Stripe webhook
+        next();
+      } else {
+        res.status(400).json({ error: 'Missing stripe signature' });
+      }
+    },
+    handleStripeWebhook
+  );
+
+  // Stripe payment endpoints
+  app.post("/api/create-payment-intent", createPaymentIntent);
+  app.post("/api/create-checkout-session", createCheckoutSession);
 
   // User endpoints
   app.get("/api/user/me", async (req, res) => {

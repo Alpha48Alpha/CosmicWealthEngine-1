@@ -52,6 +52,7 @@ export interface IStorage {
   getUser(id: string): Promise<User | undefined>;
   getUserByUsername(username: string): Promise<User | undefined>;
   createUser(user: InsertUser): Promise<User>;
+  updateUser(id: string, data: Partial<User>): Promise<void>;
   updateUserSoulScore(id: string, soulScore: number, spiritualContribution: number): Promise<void>;
   updateUserBalance(id: string, balance: number): Promise<void>;
   updateUserHappiness(id: string, happinessScore: number): Promise<void>;
@@ -158,6 +159,21 @@ export class DatabaseStorage implements IStorage {
       })
       .returning();
     return user;
+  }
+
+  async updateUser(id: string, data: Partial<User>): Promise<void> {
+    // Remove id from the update data to prevent accidentally changing it
+    const { id: _, ...updateData } = data;
+    
+    // If password is being updated, hash it first
+    if (updateData.password) {
+      updateData.password = await bcrypt.hash(updateData.password, 10);
+    }
+    
+    await db
+      .update(users)
+      .set(updateData)
+      .where(eq(users.id, id));
   }
 
   async updateUserSoulScore(id: string, soulScore: number, spiritualContribution: number): Promise<void> {

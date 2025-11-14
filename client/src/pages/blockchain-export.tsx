@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -8,6 +8,10 @@ import { useToast } from '@/hooks/use-toast';
 import { useAccount, useChainId } from 'wagmi';
 import { WalletConnect } from '@/components/wallet-connect';
 import { CONTRACTS, NETWORK_INFO } from '@/lib/wagmi-config';
+import { DeploymentWizard } from '@/components/deployment-wizard';
+import { GasEstimator } from '@/components/gas-estimator';
+import { MintingControls } from '@/components/minting-controls';
+import { TransactionViewer } from '@/components/transaction-viewer';
 import {
   Download,
   Upload,
@@ -20,7 +24,36 @@ import {
   ExternalLink,
   Wallet,
   Globe,
+  Activity,
+  Fuel,
+  Coins,
 } from 'lucide-react';
+
+interface DeploymentResult {
+  [key: string]: {
+    address: string;
+    txHash: string;
+    blockNumber?: number;
+    timestamp?: Date;
+  };
+}
+
+interface Transaction {
+  id: string;
+  hash: string;
+  type: 'deployment' | 'mint' | 'burn' | 'transfer' | 'approval';
+  status: 'pending' | 'confirmed' | 'failed';
+  from: string;
+  to?: string;
+  value?: string;
+  gasUsed?: string;
+  gasPrice?: string;
+  timestamp: Date;
+  blockNumber?: number;
+  contractAddress?: string;
+  method?: string;
+  network: string;
+}
 
 export default function BlockchainExport() {
   const { toast } = useToast();
@@ -28,9 +61,23 @@ export default function BlockchainExport() {
   const chainId = useChainId();
   const [deploymentStatus, setDeploymentStatus] = useState<'idle' | 'deploying' | 'deployed'>('idle');
   const [verificationStatus, setVerificationStatus] = useState<'idle' | 'verifying' | 'verified'>('idle');
+  const [deploymentResults, setDeploymentResults] = useState<DeploymentResult>({});
+  const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [selectedGasSpeed, setSelectedGasSpeed] = useState<'slow' | 'standard' | 'fast' | 'instant'>('standard');
+  const [totalTokenSupply] = useState(1000000);
+  const [currentTokenBalance, setCurrentTokenBalance] = useState(0);
   
   const currentNetwork = NETWORK_INFO[chainId as keyof typeof NETWORK_INFO] || NETWORK_INFO[1];
   const contracts = CONTRACTS[chainId as keyof typeof CONTRACTS] || CONTRACTS[1];
+
+  // Update deployed contracts from deployment results
+  const deployedContracts = {
+    ...contracts,
+    ...Object.entries(deploymentResults).reduce((acc, [name, result]) => ({
+      ...acc,
+      [name]: result.address,
+    }), {}),
+  };
 
   const copyContractAddress = (name: string, address: string) => {
     navigator.clipboard.writeText(address);
@@ -70,21 +117,126 @@ export default function BlockchainExport() {
     }, 1500);
   };
 
-  const simulateDeployment = () => {
-    setDeploymentStatus('deploying');
-    toast({
-      title: 'Deployment Started',
-      description: 'Deploying smart contracts to ' + currentNetwork.name,
-    });
+  const handleDeploy = async (contractName: string): Promise<{ address: string; txHash: string }> => {
+    // Simulate deployment with proper gas settings
+    const gasPrice = selectedGasSpeed === 'instant' ? '60' :
+                    selectedGasSpeed === 'fast' ? '40' :
+                    selectedGasSpeed === 'standard' ? '30' : '20';
     
-    // Simulate deployment process
-    setTimeout(() => {
-      setDeploymentStatus('deployed');
-      toast({
-        title: 'Deployment Complete',
-        description: 'All contracts deployed successfully',
-      });
-    }, 3000);
+    return new Promise((resolve) => {
+      setTimeout(() => {
+        const result = {
+          address: `0x${Math.random().toString(16).substr(2, 40)}`,
+          txHash: `0x${Math.random().toString(16).substr(2, 64)}`,
+          blockNumber: 18234567 + Math.floor(Math.random() * 1000),
+          timestamp: new Date(),
+        };
+        
+        setDeploymentResults(prev => ({
+          ...prev,
+          [contractName]: result,
+        }));
+        
+        // Add to transaction history
+        const tx: Transaction = {
+          id: Date.now().toString(),
+          hash: result.txHash,
+          type: 'deployment',
+          status: 'confirmed',
+          from: address || '0xc26a7d2f64fcd3b7972cb926fe556ed3d71c8d4f',
+          gasUsed: '500000',
+          gasPrice: gasPrice,
+          timestamp: result.timestamp,
+          blockNumber: result.blockNumber,
+          contractAddress: result.address,
+          method: 'deploy',
+          network: currentNetwork.name.toLowerCase(),
+        };
+        
+        setTransactions(prev => [tx, ...prev]);
+        setDeploymentStatus('deployed');
+        
+        resolve({ address: result.address, txHash: result.txHash });
+      }, 2000);
+    });
+  };
+
+  const handleMint = async (recipient: string, amount: number): Promise<{ txHash: string }> => {
+    return new Promise((resolve) => {
+      setTimeout(() => {
+        const txHash = `0x${Math.random().toString(16).substr(2, 64)}`;
+        
+        // Add to transaction history
+        const tx: Transaction = {
+          id: Date.now().toString(),
+          hash: txHash,
+          type: 'mint',
+          status: 'confirmed',
+          from: address || '0xc26a7d2f64fcd3b7972cb926fe556ed3d71c8d4f',
+          to: recipient,
+          value: amount.toString(),
+          gasUsed: '100000',
+          gasPrice: '30',
+          timestamp: new Date(),
+          blockNumber: 18234567 + Math.floor(Math.random() * 1000),
+          method: 'mint',
+          network: currentNetwork.name.toLowerCase(),
+        };
+        
+        setTransactions(prev => [tx, ...prev]);
+        setCurrentTokenBalance(prev => prev + amount);
+        
+        toast({
+          title: 'Tokens Minted',
+          description: `Successfully minted ${amount} MTN`,
+        });
+        
+        resolve({ txHash });
+      }, 1500);
+    });
+  };
+
+  const handleBurn = async (amount: number): Promise<{ txHash: string }> => {
+    return new Promise((resolve) => {
+      setTimeout(() => {
+        const txHash = `0x${Math.random().toString(16).substr(2, 64)}`;
+        
+        // Add to transaction history
+        const tx: Transaction = {
+          id: Date.now().toString(),
+          hash: txHash,
+          type: 'burn',
+          status: 'confirmed',
+          from: address || '0xc26a7d2f64fcd3b7972cb926fe556ed3d71c8d4f',
+          value: amount.toString(),
+          gasUsed: '80000',
+          gasPrice: '30',
+          timestamp: new Date(),
+          blockNumber: 18234567 + Math.floor(Math.random() * 1000),
+          method: 'burn',
+          network: currentNetwork.name.toLowerCase(),
+        };
+        
+        setTransactions(prev => [tx, ...prev]);
+        setCurrentTokenBalance(prev => Math.max(0, prev - amount));
+        
+        toast({
+          title: 'Tokens Burned',
+          description: `Successfully burned ${amount} MTN`,
+        });
+        
+        resolve({ txHash });
+      }, 1500);
+    });
+  };
+
+  const refreshTransactions = async () => {
+    // Simulate refreshing transactions
+    await new Promise(resolve => setTimeout(resolve, 1000));
+    toast({
+      title: 'Transactions Refreshed',
+      description: 'Latest transactions loaded',
+    });
   };
 
   const verifyContracts = () => {
@@ -103,12 +255,17 @@ export default function BlockchainExport() {
     }, 2000);
   };
 
+  // Calculate deployment progress
+  const deployedCount = Object.keys(deploymentResults).length;
+  const totalContracts = 6; // Total number of contracts to deploy
+  const deploymentProgress = (deployedCount / totalContracts) * 100;
+
   return (
     <div className="container mx-auto p-6 max-w-7xl">
       <div className="mb-6">
-        <h1 className="text-3xl font-bold mb-2">Blockchain Access & Deployment</h1>
+        <h1 className="text-3xl font-bold mb-2">Blockchain Deployment & Management</h1>
         <p className="text-muted-foreground">
-          Deploy MetaTron smart contracts to multiple blockchain networks
+          Deploy, manage, and monitor MetaTron smart contracts across multiple blockchain networks
         </p>
       </div>
 
@@ -144,28 +301,185 @@ export default function BlockchainExport() {
         )}
       </div>
 
-      <Tabs defaultValue="contracts" className="space-y-4">
-        <TabsList className="grid w-full grid-cols-4">
-          <TabsTrigger value="contracts">Contracts</TabsTrigger>
+      {/* Main Tabs */}
+      <Tabs defaultValue="deploy" className="space-y-6">
+        <TabsList className="grid w-full grid-cols-6">
           <TabsTrigger value="deploy">Deploy</TabsTrigger>
-          <TabsTrigger value="verify">Verify</TabsTrigger>
+          <TabsTrigger value="gas">Gas</TabsTrigger>
+          <TabsTrigger value="minting">Minting</TabsTrigger>
+          <TabsTrigger value="transactions">Transactions</TabsTrigger>
+          <TabsTrigger value="contracts">Contracts</TabsTrigger>
           <TabsTrigger value="networks">Networks</TabsTrigger>
         </TabsList>
 
+        {/* Deployment Tab with Wizard */}
+        <TabsContent value="deploy" className="space-y-6">
+          {!isConnected ? (
+            <Alert>
+              <Wallet className="h-4 w-4" />
+              <AlertTitle>Wallet Required</AlertTitle>
+              <AlertDescription>
+                Please connect your wallet to deploy contracts
+              </AlertDescription>
+            </Alert>
+          ) : (
+            <>
+              {/* Deployment Status Overview */}
+              {deploymentProgress > 0 && (
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Deployment Status</CardTitle>
+                    <CardDescription>
+                      {deployedCount} of {totalContracts} contracts deployed
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="space-y-4">
+                      <div className="space-y-2">
+                        <div className="flex justify-between text-sm">
+                          <span>Overall Progress</span>
+                          <span>{deploymentProgress.toFixed(0)}%</span>
+                        </div>
+                        <div className="w-full bg-secondary h-2 rounded-full">
+                          <div
+                            className="bg-primary h-full rounded-full transition-all duration-500"
+                            style={{ width: `${deploymentProgress}%` }}
+                          />
+                        </div>
+                      </div>
+                      
+                      {/* Deployed Contracts Summary */}
+                      {Object.entries(deploymentResults).length > 0 && (
+                        <div className="space-y-2">
+                          <h4 className="text-sm font-medium">Deployed Contracts</h4>
+                          {Object.entries(deploymentResults).map(([name, result]) => (
+                            <div key={name} className="flex items-center justify-between text-sm p-2 rounded-lg bg-green-500/5 border border-green-500/20">
+                              <span className="font-medium">{name}</span>
+                              <div className="flex items-center gap-2">
+                                <span className="font-mono text-xs">{result.address.slice(0, 10)}...</span>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  className="h-6 px-1"
+                                  onClick={() => openInExplorer(result.address)}
+                                >
+                                  <ExternalLink className="h-3 w-3" />
+                                </Button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </CardContent>
+                </Card>
+              )}
+              
+              {/* Deployment Wizard */}
+              <DeploymentWizard
+                networkName={currentNetwork.name}
+                onDeploy={handleDeploy}
+                contracts={deployedContracts}
+              />
+              
+              {/* Verification Section */}
+              {deploymentStatus === 'deployed' && (
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Contract Verification</CardTitle>
+                    <CardDescription>
+                      Verify contracts on blockchain explorer for transparency
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <Button
+                      onClick={verifyContracts}
+                      disabled={verificationStatus === 'verifying'}
+                      className="w-full"
+                      data-testid="button-verify-contracts"
+                    >
+                      {verificationStatus === 'verifying' ? (
+                        <>
+                          <Shield className="h-4 w-4 mr-2 animate-pulse" />
+                          Verifying...
+                        </>
+                      ) : verificationStatus === 'verified' ? (
+                        <>
+                          <CheckCircle2 className="h-4 w-4 mr-2" />
+                          Verified on Explorer
+                        </>
+                      ) : (
+                        <>
+                          <Shield className="h-4 w-4 mr-2" />
+                          Verify All Contracts
+                        </>
+                      )}
+                    </Button>
+                  </CardContent>
+                </Card>
+              )}
+            </>
+          )}
+        </TabsContent>
+
+        {/* Gas Estimation Tab */}
+        <TabsContent value="gas">
+          <GasEstimator
+            network={currentNetwork.name}
+            gasLimit={500000}
+            onSpeedChange={setSelectedGasSpeed}
+            contractName={deployedCount > 0 ? 'MetaTron Contracts' : undefined}
+          />
+        </TabsContent>
+
+        {/* Token Minting Tab */}
+        <TabsContent value="minting">
+          {deploymentResults['MetaTronToken'] ? (
+            <MintingControls
+              tokenAddress={deploymentResults['MetaTronToken'].address}
+              totalSupply={totalTokenSupply}
+              decimals={18}
+              onMint={handleMint}
+              onBurn={handleBurn}
+              currentBalance={currentTokenBalance}
+            />
+          ) : (
+            <Alert>
+              <AlertCircle className="h-4 w-4" />
+              <AlertTitle>Token Not Deployed</AlertTitle>
+              <AlertDescription>
+                Please deploy the MetaTronToken contract first to access minting controls
+              </AlertDescription>
+            </Alert>
+          )}
+        </TabsContent>
+
+        {/* Transaction History Tab */}
+        <TabsContent value="transactions">
+          <TransactionViewer
+            transactions={transactions}
+            explorerUrl={currentNetwork.explorer}
+            onRefresh={refreshTransactions}
+            address={address}
+          />
+        </TabsContent>
+
+        {/* Contracts Overview Tab */}
         <TabsContent value="contracts">
           <Card>
             <CardHeader>
               <CardTitle>Smart Contracts</CardTitle>
               <CardDescription>
-                MetaTron protocol smart contracts ready for deployment
+                MetaTron protocol smart contracts and their deployment status
               </CardDescription>
             </CardHeader>
             <CardContent>
               <div className="space-y-4">
-                {Object.entries(contracts).map(([name, address]) => {
+                {Object.entries(deployedContracts).map(([name, address]) => {
                   if (name === 'DEPOSIT_ADDRESS') return null;
                   const addr = address as string;
                   const isDeployed = addr !== '0x0000000000000000000000000000000000000000';
+                  const deploymentResult = deploymentResults[name];
                   
                   return (
                     <div key={name} className="flex items-center justify-between p-4 border rounded-lg">
@@ -176,6 +490,11 @@ export default function BlockchainExport() {
                           <p className="text-sm text-muted-foreground font-mono">
                             {isDeployed ? addr : 'Not deployed'}
                           </p>
+                          {deploymentResult && (
+                            <p className="text-xs text-muted-foreground">
+                              Block #{deploymentResult.blockNumber} • {deploymentResult.timestamp?.toLocaleString()}
+                            </p>
+                          )}
                         </div>
                       </div>
                       <div className="flex items-center gap-2">
@@ -197,7 +516,7 @@ export default function BlockchainExport() {
                             >
                               <ExternalLink className="h-4 w-4" />
                             </Button>
-                            <Badge variant="default">
+                            <Badge variant="default" className="bg-green-500">
                               <CheckCircle2 className="h-3 w-3 mr-1" />
                               Deployed
                             </Badge>
@@ -217,14 +536,15 @@ export default function BlockchainExport() {
                       <Shield className="h-5 w-5 text-primary" />
                       <div>
                         <p className="font-medium">Critical Deposit Address</p>
-                        <p className="text-sm font-mono">{contracts.DEPOSIT_ADDRESS}</p>
+                        <p className="text-sm font-mono">{deployedContracts.DEPOSIT_ADDRESS}</p>
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
                       <Button
                         variant="ghost"
                         size="sm"
-                        onClick={() => copyContractAddress('Deposit', contracts.DEPOSIT_ADDRESS)}
+                        onClick={() => copyContractAddress('Deposit', deployedContracts.DEPOSIT_ADDRESS)}
+                        data-testid="button-copy-deposit"
                       >
                         <Copy className="h-4 w-4" />
                       </Button>
@@ -246,155 +566,7 @@ export default function BlockchainExport() {
           </Card>
         </TabsContent>
 
-        <TabsContent value="deploy">
-          <Card>
-            <CardHeader>
-              <CardTitle>Deploy to {currentNetwork.name}</CardTitle>
-              <CardDescription>
-                Deploy all MetaTron contracts to the selected blockchain network
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              {!isConnected ? (
-                <Alert>
-                  <Wallet className="h-4 w-4" />
-                  <AlertTitle>Wallet Required</AlertTitle>
-                  <AlertDescription>
-                    Please connect your wallet to deploy contracts
-                  </AlertDescription>
-                </Alert>
-              ) : (
-                <div className="space-y-4">
-                  <Alert>
-                    <AlertCircle className="h-4 w-4" />
-                    <AlertTitle>Deployment Checklist</AlertTitle>
-                    <AlertDescription>
-                      <ul className="mt-2 space-y-1 text-sm">
-                        <li>✓ Wallet connected to {currentNetwork.name}</li>
-                        <li>✓ Sufficient {currentNetwork.symbol} for gas fees</li>
-                        <li>✓ All contracts compiled successfully</li>
-                        <li>✓ Deployment parameters configured</li>
-                      </ul>
-                    </AlertDescription>
-                  </Alert>
-
-                  <div className="grid gap-2">
-                    <div className="flex justify-between text-sm">
-                      <span className="text-muted-foreground">Network:</span>
-                      <span>{currentNetwork.name}</span>
-                    </div>
-                    <div className="flex justify-between text-sm">
-                      <span className="text-muted-foreground">Deployer:</span>
-                      <span className="font-mono">{address?.slice(0, 10)}...</span>
-                    </div>
-                    <div className="flex justify-between text-sm">
-                      <span className="text-muted-foreground">Estimated Gas:</span>
-                      <span>~0.15 {currentNetwork.symbol}</span>
-                    </div>
-                  </div>
-
-                  <Button 
-                    onClick={simulateDeployment}
-                    disabled={deploymentStatus === 'deploying'}
-                    className="w-full"
-                    data-testid="button-deploy"
-                  >
-                    {deploymentStatus === 'deploying' ? (
-                      <>
-                        <Rocket className="h-4 w-4 mr-2 animate-pulse" />
-                        Deploying...
-                      </>
-                    ) : deploymentStatus === 'deployed' ? (
-                      <>
-                        <CheckCircle2 className="h-4 w-4 mr-2" />
-                        Deployed Successfully
-                      </>
-                    ) : (
-                      <>
-                        <Rocket className="h-4 w-4 mr-2" />
-                        Deploy All Contracts
-                      </>
-                    )}
-                  </Button>
-
-                  {deploymentStatus === 'deployed' && (
-                    <Alert>
-                      <CheckCircle2 className="h-4 w-4" />
-                      <AlertTitle>Deployment Complete!</AlertTitle>
-                      <AlertDescription>
-                        All contracts have been deployed to {currentNetwork.name}. 
-                        You can now verify them on the explorer.
-                      </AlertDescription>
-                    </Alert>
-                  )}
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        <TabsContent value="verify">
-          <Card>
-            <CardHeader>
-              <CardTitle>Verify Contracts</CardTitle>
-              <CardDescription>
-                Verify and publish contract source code on blockchain explorer
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-4">
-                <Alert>
-                  <Shield className="h-4 w-4" />
-                  <AlertTitle>Why Verify?</AlertTitle>
-                  <AlertDescription>
-                    Verifying contracts on the explorer allows users to:
-                    <ul className="mt-2 space-y-1 text-sm">
-                      <li>• Read and verify the source code</li>
-                      <li>• Interact directly with contract functions</li>
-                      <li>• Build trust through transparency</li>
-                    </ul>
-                  </AlertDescription>
-                </Alert>
-
-                <Button 
-                  onClick={verifyContracts}
-                  disabled={verificationStatus === 'verifying' || deploymentStatus !== 'deployed'}
-                  className="w-full"
-                  data-testid="button-verify"
-                >
-                  {verificationStatus === 'verifying' ? (
-                    <>
-                      <Shield className="h-4 w-4 mr-2 animate-pulse" />
-                      Verifying...
-                    </>
-                  ) : verificationStatus === 'verified' ? (
-                    <>
-                      <CheckCircle2 className="h-4 w-4 mr-2" />
-                      Verified on Explorer
-                    </>
-                  ) : (
-                    <>
-                      <Shield className="h-4 w-4 mr-2" />
-                      Verify All Contracts
-                    </>
-                  )}
-                </Button>
-
-                {verificationStatus === 'verified' && (
-                  <Alert>
-                    <CheckCircle2 className="h-4 w-4" />
-                    <AlertTitle>Verification Complete!</AlertTitle>
-                    <AlertDescription>
-                      All contracts are now verified on {currentNetwork.name} explorer.
-                      Users can view the source code and interact directly.
-                    </AlertDescription>
-                  </Alert>
-                )}
-              </div>
-            </CardContent>
-          </Card>
-        </TabsContent>
-
+        {/* Networks Tab */}
         <TabsContent value="networks">
           <Card>
             <CardHeader>

@@ -11,6 +11,9 @@ export const users = pgTable("users", {
   balance: real("balance").notNull().default(0),
   spiritualContribution: real("spiritual_contribution").notNull().default(0),
   happinessScore: real("happiness_score").default(50),
+  stripeCustomerId: text("stripe_customer_id"),
+  stripeSubscriptionId: text("stripe_subscription_id"),
+  subscriptionStatus: text("subscription_status"),
 }, (table) => ({
   soulScoreIdx: index("users_soul_score_idx").on(table.soulScore),
   usernameIdx: index("users_username_idx").on(table.username),
